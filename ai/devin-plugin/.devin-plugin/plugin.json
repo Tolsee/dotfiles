@@ -1,0 +1,8 @@
+{
+  "name": "tulsi-skills",
+  "version": "0.1.0",
+  "description": "Shared agent skills from tulsi's dotfiles: PR babysitting and release posts.",
+  "author": { "name": "tulsi" },
+  "license": "MIT",
+  "keywords": ["skills", "pr", "release-notes"]
+}

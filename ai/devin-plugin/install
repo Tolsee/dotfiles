@@ -1,0 +1,14 @@
+#!/bin/bash
+# Install this plugin into Devin for Terminal (needs `devin auth login` once).
+# Extra arguments go to `devin plugins install`, for example -y to skip the trust prompt.
+set -euo pipefail
+
+PLUGIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if ! command -v devin >/dev/null; then
+  echo "devin not installed, skipping the Devin plugin."
+  exit 0
+fi
+
+"$PLUGIN_DIR/sync"
+devin plugins install "$PLUGIN_DIR" "$@"
