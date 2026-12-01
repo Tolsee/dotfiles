@@ -27,7 +27,7 @@ Shared by all coding agents (Claude Code, Codex, Antigravity/Gemini). Source of 
 
 ## Pull Requests
 
-- Before opening a PR, run a local Codex review on the branch diff and address its findings first, so review bots and humans see the cleaned-up version. In Claude Code run `~/.codex-review/codex-review --wait --base <base> --scope branch`: it wraps the Codex plugin's native review with a cheaper review-only config. Do not call `/codex:review` (it cannot be self-invoked) or the plugin's `codex-companion.mjs` directly (that uses interactive Codex's config). Other agents use their native Codex review (Codex's `/review`, Pi's `/codex-review`).
+- Before opening a PR, run a local Codex review on the branch diff and address its findings first, so review bots and humans see the cleaned-up version. In Claude Code run `~/.codex-review/codex-review --wait --base <base> --scope branch`: it wraps the Codex plugin's native review with a cheaper review-only config. Do not call `/codex:review` (it cannot be self-invoked) or the plugin's `codex-companion.mjs` directly (that uses interactive Codex's config). Other agents use their native Codex review (Codex's `/review`).
 - Before a later push to the PR, run it again only when the push adds substantive new logic. Skip it for review-comment fixes, renames, test, doc or config tweaks and rebases; the PR's review bots cover those. At most three local Codex reviews per PR.
 - Only the main session runs the local Codex review. Subagents never run it.
 - After finishing an implementation task, push, open the PR, and babysit it to merge-ready (watch CI, address bot and human review, keep rebased) without asking. Never merge or self-approve.

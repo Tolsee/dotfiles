@@ -11,7 +11,7 @@ import shutil
 import hashlib
 
 
-def link_skills(user_dir, names=None, devin_dir=None, pi_dir=None):
+def link_skills(user_dir, names=None, devin_dir=None):
     user_dir = Path(user_dir).expanduser().resolve()
     shared = user_dir / ".agents/skills"
     if not shared.is_dir():
@@ -40,22 +40,6 @@ def link_skills(user_dir, names=None, devin_dir=None, pi_dir=None):
                 if target.is_symlink() or not (target / ".aws-skill-metadata").is_file():
                     raise ValueError(f"Refusing to replace a non-AWS skill: {target}")
             changes.append((source, target))
-    # Pi already discovers the canonical shared directory. Archive redundant
-    # local copies instead of making links that AWS CLI remove-skill cannot remove.
-    pi_dir = Path(pi_dir).expanduser().resolve() if pi_dir is not None else user_dir / ".pi/agent"
-    pi_skills = pi_dir / "skills"
-    pi_sources = [] if pi_skills.exists() and pi_skills.samefile(shared) else sources
-    for source in pi_sources:
-        target = pi_skills / source.name
-        if not (target.exists() or target.is_symlink()):
-            continue
-        same_source = target.exists() and target.samefile(source)
-        # A reverse link from the shared directory makes this the real source.
-        if same_source and not target.is_symlink():
-            continue
-        if not same_source and (target.is_symlink() or not (target / ".aws-skill-metadata").is_file()):
-            raise ValueError(f"Refusing to replace a non-AWS Pi skill: {target}")
-        changes.append((None, target))
     backup = user_dir / ".agents/skill-backups/aws" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     for source, target in changes:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -76,5 +60,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     xdg_dir = os.environ.get("XDG_CONFIG_HOME")
     link_skills(args.user_dir, args.skill,
-                devin_dir=Path(xdg_dir) / "devin" if xdg_dir else None,
-                pi_dir=os.environ.get("PI_CODING_AGENT_DIR") or None)
+                devin_dir=Path(xdg_dir) / "devin" if xdg_dir else None)

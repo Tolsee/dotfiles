@@ -45,7 +45,7 @@ ln -nsf "$dotfiles_root/fzf/fzfrc" "$HOME/.config/fzf/fzfrc"
 
 herdr config check
 
-for integration in claude codex devin pi; do
+for integration in claude codex devin; do
     if command -v "$integration" >/dev/null 2>&1; then
         herdr integration install "$integration"
     fi
