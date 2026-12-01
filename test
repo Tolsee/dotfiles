@@ -9,6 +9,7 @@
 #   mcps    ai/mcps installer tests
 #   app     the Herdr app's mods, installer and check-keys against stand-ins (herdr-app/tests)
 #   claude  agent files pin a model and can't spawn; jev-model-router policy (ai/claude/tests)
+#   devin   the Devin plugin's manifest parses and its skill copies match ai/skills
 #   knip    unused files, exports and dependencies in the JS and TS (knip.json; npm ci first)
 #
 # A check whose tool is missing (fzf, node, tomlkit, ...) is skipped; TEST_STRICT=1 (CI) makes
@@ -119,12 +120,23 @@ check_claude() {
     node --test --experimental-strip-types --disable-warning=ExperimentalWarning ai/claude/tests/*.test.ts
 }
 
+check_devin() {
+    python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["name"]' ai/devin-plugin/.devin-plugin/plugin.json || return 1
+    local skill status=0
+    for skill in ai/devin-plugin/skills/*/; do
+        skill=$(basename "$skill")
+        diff -r "ai/skills/$skill" "ai/devin-plugin/skills/$skill" >/dev/null \
+            || { echo "ai/devin-plugin/skills/$skill drifted from ai/skills/$skill: run ai/devin-plugin/sync"; status=1; }
+    done
+    return $status
+}
+
 check_knip() {
     [[ -x node_modules/.bin/knip ]] || { skip knip "run npm ci first"; return 0; }
     node_modules/.bin/knip
 }
 
-all=(lint config herdr fzf aws mcps app claude knip)
+all=(lint config herdr fzf aws mcps app claude devin knip)
 selected=("$@")
 [[ ${#selected[@]} -gt 0 ]] || selected=("${all[@]}")
 for name in "${selected[@]}"; do
