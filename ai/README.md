@@ -11,6 +11,7 @@ This directory is the single source of truth for AI-agent configuration.
   review-only Codex config agents use for local reviews
 - `mcps/` — shared global MCP server definitions and installer
 - `skills/` — reusable Agent Skills and their installer
+- `devin-plugin/` — the shared skills as a plugin for Devin (CLI and hosted), see its README
 
 Run `./setup` from the repository root to install agent rules, MCPs, and skills.
 From this directory, run `./skills/install` to install only the skills into the

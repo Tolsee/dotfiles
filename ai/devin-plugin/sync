@@ -1,0 +1,20 @@
+#!/bin/bash
+# Copy the repo-owned skills listed in SKILLS into this plugin's skills/ dir.
+# The copies are real files, not symlinks: `devin plugins install owner/repo#ai/devin-plugin`
+# installs only this subdirectory, so a link to ../skills would dangle.
+# `./test devin` fails when a copy drifts from ai/skills; run this to refresh.
+set -euo pipefail
+
+PLUGIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+SKILLS_SRC="$PLUGIN_DIR/../skills"
+
+# Only skills that read the same in any agent. Claude-tool-specific ones stay out
+# (project-checkin allows mcp__plugin_linear_linear__* tools).
+SKILLS=(babysit-pr writing-release-posts)
+
+rm -rf "$PLUGIN_DIR/skills"
+mkdir -p "$PLUGIN_DIR/skills"
+for skill in "${SKILLS[@]}"; do
+  cp -R "$SKILLS_SRC/$skill" "$PLUGIN_DIR/skills/$skill"
+done
+echo "Synced ${#SKILLS[@]} skills into $PLUGIN_DIR/skills"

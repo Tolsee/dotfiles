@@ -41,8 +41,8 @@ Local skills are not registry-managed: edit them in this repository and re-run
 
 These skills are maintained under `ai/skills/` in this repository:
 
-- `babysit-pr` — shepherd a PR to merge-ready (CI, comments, rebase)
 - `writing-release-posts` — write Slack release posts / changelogs
+- `babysit-pr` — shepherd a PR to merge-ready (CI, comments, rebase)
 - `project-checkin` — weekly project check-in in Linear (**manual only**)
 
 `project-checkin` is gated to explicit invocation: its description tells the

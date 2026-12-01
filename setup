@@ -96,3 +96,10 @@ then
 	echo "Installing agent skills..."
 	./ai/skills/install
 fi
+
+# Install the shared skills as a Devin plugin (skipped when devin is missing)
+if [ -f "$PWD/ai/devin-plugin/install" ]
+then
+	echo "Installing the Devin plugin..."
+	./ai/devin-plugin/install -y || echo "Devin plugin not installed: run devin auth login, then ./ai/devin-plugin/install"
+fi
