@@ -39,9 +39,6 @@ Homebrew Cellar path (`stable-execpath.mjs`), so `brew upgrade node` mid-review
 cannot strand the broker spawn, and it reaps review brokers left orphaned or
 running on a deleted node binary.
 
-Pi is an opt-in coding trial: run `./ai/pi/install`. It reuses the shared skills
-and adds `/codex-review` for native Codex reviews. See [pi/README.md](pi/README.md).
-
 ## Model routing
 
 The Claude Code main session stays on Opus; subagents run on haiku or sonnet

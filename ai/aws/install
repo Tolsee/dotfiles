@@ -34,7 +34,6 @@ uv run --script "$AWS_CONFIG_DIR/configure.py"
 
 # Ensure AWS CLI detects the canonical shared destination on fresh machines.
 mkdir -p "$HOME/.agents/skills"
-# Clear redundant Pi copies before remove-skill encounters old managed symlinks.
 uv run --script "$AWS_CONFIG_DIR/link-skills.py"
 
 INSTALLED_SKILLS="$(

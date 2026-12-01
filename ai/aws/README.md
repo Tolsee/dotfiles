@@ -96,8 +96,7 @@ CLI, Antigravity, Kiro, Windsurf, and Devin CLI, with private backups of existin
 configurations. CODEX_HOME, CLAUDE_CONFIG_DIR, and XDG_CONFIG_HOME are respected.
 Restart clients after changing the MCP command.
 
-Pi discovers shared skills and uses the CLI helper or native agent handoffs;
-Pi core has no MCP client. Hosted agents need their own environment setup.
+Hosted agents need their own environment setup.
 The skill installer refreshes the selected allowlist and removes only excluded
 AWS defaults listed in `skills`, preserving unrelated skills.
 
