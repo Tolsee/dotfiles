@@ -10,6 +10,7 @@
 #   app     the Herdr app's mods, installer and check-keys against stand-ins (herdr-app/tests)
 #   claude  agent files pin a model and can't spawn; jev-model-router policy (ai/claude/tests)
 #   devin   the Devin plugin's manifest parses and its skill copies match ai/skills
+#   private nothing under ai/private is tracked (work-specific skills stay out of the public repo)
 #   knip    unused files, exports and dependencies in the JS and TS (knip.json; npm ci first)
 #
 # A check whose tool is missing (fzf, node, tomlkit, ...) is skipped; TEST_STRICT=1 (CI) makes
@@ -131,12 +132,21 @@ check_devin() {
     return $status
 }
 
+check_private() {
+    local tracked
+    tracked=$(git ls-files ai/private)
+    if [[ -n "$tracked" ]]; then
+        printf 'ai/private must never be tracked (git rm --cached these):\n%s\n' "$tracked"
+        return 1
+    fi
+}
+
 check_knip() {
     [[ -x node_modules/.bin/knip ]] || { skip knip "run npm ci first"; return 0; }
     node_modules/.bin/knip
 }
 
-all=(lint config herdr fzf aws mcps app claude devin knip)
+all=(lint config herdr fzf aws mcps app claude devin private knip)
 selected=("$@")
 [[ ${#selected[@]} -gt 0 ]] || selected=("${all[@]}")
 for name in "${selected[@]}"; do
