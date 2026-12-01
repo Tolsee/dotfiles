@@ -30,15 +30,14 @@ Use `list_teams`. If there is one team, use it. If there are several, use `AskUs
 
 Run these queries. Parallelise where possible.
 
+Every `list_issues` response can be paginated. While a response has `hasNextPage` true, call again with the returned `cursor` and the same filters, and collect all pages before drafting anything.
+
 ### Closed issues (past week)
 
 `list_issues` with:
 - `project`: resolved project name
-- `state`: "completed"
-- `updatedAt`: "-P7D"
+- `completedAt`: "-P7D" (filters on when the issue finished, not on any edit, and excludes issues that are not completed)
 - `team`: `TEAM`
-
-Also query with `state`: "done" in case the team uses a different terminal state name.
 
 ### Upcoming issues
 
