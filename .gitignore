@@ -4,3 +4,6 @@ nvim/.config/nvim/lazy-lock.json
 herdr-app/**/jsconfig.json
 herdr-app/**/*.d.ts
 node_modules/
+
+# Work-specific agent material (private skills), never committed
+ai/private/

@@ -30,6 +30,18 @@ npx -y skills@latest add . \
   --global \
   --yes
 
+# Work-specific skills live in ai/private/skills (gitignored), when present.
+PRIVATE_SKILLS_DIR="$SKILLS_DIR/../private/skills"
+if [ -d "$PRIVATE_SKILLS_DIR" ]; then
+  PRIVATE_SKILLS_DIR="$(cd "$PRIVATE_SKILLS_DIR" && pwd)"
+  echo "Installing private skills from $PRIVATE_SKILLS_DIR -> agents: ${SELECTED_AGENTS[*]}"
+  npx -y skills@latest add "$PRIVATE_SKILLS_DIR" \
+    --skill '*' \
+    --agent "${SELECTED_AGENTS[@]}" \
+    --global \
+    --yes
+fi
+
 echo "Installing selected skills from mattpocock/skills -> agents: ${SELECTED_AGENTS[*]}"
 npx -y skills@latest add mattpocock/skills \
   --skill "${MATTPOCOCK_SKILLS[@]}" \
