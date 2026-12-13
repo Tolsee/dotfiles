@@ -2,6 +2,14 @@
 
 Configs for my machine.
 
+## Install
+
+`./setup` runs each folder's own `install` in turn: `zsh`, `fzf`, `nvim`, `ghostty`, `rex`
+(config links), then `task` (the task commands in `~/bin`), `herdr`, `herdr-app`, and the
+`ai/` installers. Each one is safe to rerun on its own, and links with `lib/link.sh`: a real
+file already in the way is kept once as `<name>.backup`. `./setup --uninstall` removes the
+config links.
+
 ## AI tooling
 
 All agent-related configuration lives under [`ai/`](ai/README.md): shared

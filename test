@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Repo checks. ./test runs all of them; ./test lint config ... runs some.
 #
-#   lint    shellcheck on every shell script (legacy scripts only at error level), zsh -n
+#   lint    shellcheck on every shell script, zsh -n
 #   config  TOML and JSON files parse; the herdr keymap docs match config.toml; the app's keys match the TUI's
 #   herdr   herdr-task and herdr-status against a fake herdr (task/tests)
 #   fzf     the vim-mode fzf defaults, driven through a pseudo-terminal (fzf/test_fzfrc.py)
@@ -11,6 +11,7 @@
 #   claude  agent files pin a model and can't spawn; jev-model-router policy (ai/claude/tests)
 #   devin   the Devin plugin's manifest parses and its skill copies match ai/skills
 #   private nothing under ai/private is tracked (work-specific skills stay out of the public repo)
+#   install the config folders' installs in a scratch HOME (links, backups, uninstall)
 #   knip    unused files, exports and dependencies in the JS and TS (knip.json; npm ci first)
 #
 # A check whose tool is missing (fzf, node, tomlkit, ...) is skipped; TEST_STRICT=1 (CI) makes
@@ -37,22 +38,16 @@ shell_scripts() {
             zsh/*) ;;
             *.sh) echo "$f" ;;
             *.*) ;;
-            *) head -c 64 "$f" | grep -qE '^#!.*[/ ](ba)?sh( |$)' && echo "$f" ;;
+            *) grep -qE '^#!.*[/ ](ba)?sh( |$)' <<<"$(head -c 64 "$f")" && echo "$f" ;;
         esac
     done
 }
-# Pre-existing scripts with known sh-isms; checked for errors only until someone cleans them.
-legacy="binaries.sh"
 
 check_lint() {
     command -v shellcheck >/dev/null || { skip lint "shellcheck not installed"; return 0; }
     local f status=0
     for f in $(shell_scripts); do
-        if [[ " $legacy " == *" $f "* ]]; then
-            shellcheck -S error "$f" || status=1
-        else
-            shellcheck -S warning "$f" || status=1
-        fi
+        shellcheck -S warning "$f" || status=1
     done
     if command -v zsh >/dev/null; then
         for f in .zshrc zsh/functions/*.sh; do zsh -n "$f" || status=1; done
@@ -132,6 +127,23 @@ check_devin() {
     return $status
 }
 
+# The config folders' installs in a scratch HOME: links, a backup of a real file, rerun, uninstall.
+check_install() {
+    local home status=0 d
+    home=$(mktemp -d)
+    mkdir -p "$home/.config/nvim" && echo mine > "$home/.zshrc"
+    for d in zsh fzf nvim ghostty task; do HOME=$home "./$d/install" >/dev/null || { echo "$d/install failed"; status=1; }; done
+    for d in .zshrc .config/zsh-functions .config/fzf/fzfrc .config/nvim .config/ghostty bin/herdr-task bin/rex-task; do
+        [[ -L "$home/$d" && -e "$home/$d" ]] || { echo "not linked: ~/$d"; status=1; }
+    done
+    [[ "$(cat "$home/.zshrc.backup" 2>/dev/null)" == mine && -d "$home/.config/nvim.backup" ]] || { echo "real files were not backed up"; status=1; }
+    HOME=$home ./nvim/install >/dev/null || { echo "nvim/install rerun failed"; status=1; }
+    for d in zsh fzf nvim ghostty; do HOME=$home "./$d/install" --uninstall >/dev/null; done
+    [[ ! -L "$home/.zshrc" && ! -L "$home/.config/nvim" && -e "$home/.zshrc.backup" ]] || { echo "uninstall left links or removed a backup"; status=1; }
+    rm -r "$home"
+    return $status
+}
+
 check_private() {
     local tracked
     tracked=$(git ls-files ai/private)
@@ -146,7 +158,7 @@ check_knip() {
     node_modules/.bin/knip
 }
 
-all=(lint config herdr fzf aws mcps app claude devin private knip)
+all=(lint config herdr install fzf aws mcps app claude devin private knip)
 selected=("$@")
 [[ ${#selected[@]} -gt 0 ]] || selected=("${all[@]}")
 for name in "${selected[@]}"; do
