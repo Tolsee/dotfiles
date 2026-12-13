@@ -63,7 +63,7 @@ export function subAgents(terms, addresses) {
       const t = splitName(clean(k.title));
       const named = /^([a-z][a-z0-9]*-\d+)$/i.exec(k.name ?? "");
       const id = t.id || (named ? named[1].toUpperCase() : "");
-      out.push({ address: k.address, parent: addr, name: k.name ?? k.address, id, title: t.title || k.name || k.address, status: st === "error" ? "blocked" : st === "done" ? "idle" : st });
+      out.push({ address: k.address, parent: addr, name: k.name ?? k.address, id, title: t.title || k.name || k.address, status: st === "error" ? "blocked" : st === "done" ? "idle" : st, phase: k.labels?.["herdr.phase"] ?? "" });
       walk(k.address);
     }
   };
@@ -270,6 +270,8 @@ export default class TaskList extends View {
         })
         .child(this.glyph(t, k.status))
         .child(div().flex_1().min_w(0).truncate().when(shown, (d) => d.text_color(t.foreground)).child(k.title))
+        // Where the child says it is (`herdr-task report`): needs-you is a question for its parent.
+        .when(Boolean(k.phase), (el) => el.child(div().flex_none().text_size(10).text_color(k.phase === "needs-you" ? t.blocked : t.dim).child(k.phase)))
         .when(Boolean(k.id), (el) => el.child(div().flex_none().text_size(10).text_color("#7a88cf").child(k.id))); }));
   }
 

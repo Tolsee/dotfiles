@@ -691,6 +691,33 @@ check "children: uncommitted changes keep it" "keep: uncommitted changes" "$verd
 rm -f "$ctop/dirty.txt"
 child_verdict "$(jq -cn --arg l "$ptop" --arg c "$ctop" '{cwd: $l, foreground: {cwd: $c}, status: "done", status_ms: 1}')" "$ptop"
 check "children: the checkout it is in now, not where it started" "end: PR #5 merged" "$verdict"
+child_verdict "$(jq -cn --arg c "$ptop" '{cwd: $c, status: "done", status_ms: 1, labels: {"herdr.phase": "needs-you"}}')" "$ptop"
+check "children: needs-you keeps it, however long idle" "keep: needs a decision (see its result)" "$verdict"
+child_verdict "$(jq -cn --arg c "$ptop" --argjson ms "$now_ms" '{cwd: $c, status: "done", status_ms: $ms, labels: {"herdr.phase": "done"}}')" "$ptop"
+check "children: a helper that reported done looks finished at once" "end: reported done" "$verdict"
+child_verdict "$(jq -cn --arg c "$ptop" '{cwd: $c, status: {state: "working"}, labels: {"herdr.phase": "done"}}')" "$ptop"
+check "children: working again after done is kept" "keep: working" "$verdict"
+
+# --- child-report-stop.sh: a child's turn without a successful report is asked for one ---
+mkdir -p "$tmp/hcbin" "$HOME/bin"
+printf '#!/bin/sh\necho "{\\"parent\\":\\"${FAKE_HC_PARENT:-}\\",\\"labels\\":{\\"herdr.phase_ms\\":\\"${FAKE_PHASE_MS:-}\\"}}"\n' > "$tmp/hcbin/hc"
+printf '#!/bin/sh\n' > "$HOME/bin/herdr-task"
+chmod +x "$tmp/hcbin/hc" "$HOME/bin/herdr-task"
+# The turn's prompt arrived at 2026-12-13T07:00:00Z (1797145200000 ms); a tool result is no prompt.
+{ echo '{"type":"user","timestamp":"2026-12-13T06:00:00.100Z","message":{"content":"first"}}'
+  echo '{"type":"user","timestamp":"2026-12-13T07:00:00.250Z","message":{"content":"do the thing"}}'
+  echo '{"type":"user","timestamp":"2026-12-13T07:05:00.000Z","message":{"content":[{"type":"tool_result","content":"ok"}]}}'; } > "$tmp/turn.jsonl"
+stop_hook() { # stop_hook <phase_ms label> [active]: the decision, or nothing
+    printf '{"transcript_path":"%s","stop_hook_active":%s}' "$tmp/turn.jsonl" "${2:-false}" |
+        FAKE_PHASE_MS=$1 PATH="$tmp/hcbin:$PATH" HC_TERMINAL_ID=t9 sh "$root/ai/claude/hooks/child-report-stop.sh" | jq -r '.decision // empty'
+}
+export FAKE_HC_PARENT=t5
+check "child report hook: a report from an earlier turn does not count" block "$(stop_hook 1797141600000)"
+check "child report hook: never reported" block "$(stop_hook "")"
+check "child report hook: a report this turn lets it stop" "" "$(stop_hook 1797145260000)"
+check "child report hook: asks only once" "" "$(stop_hook "" true)"
+FAKE_HC_PARENT=""
+check "child report hook: silent without a parent" "" "$(stop_hook "")"
 
 # --- tidy_caches: old PR answers and leftovers go, fresh ones stay ---
 mkdir -p "$pr_cache_dir" "$review_state_dir"

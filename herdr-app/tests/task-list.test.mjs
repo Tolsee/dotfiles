@@ -198,6 +198,8 @@ test("children: a click opens one beside its parent, again from its pane hides i
   assert.deepEqual(list.childOpen({ address: "t14", parent: "t12" }, task, ps).at(-2), ["pane.focus", { pane: "p1" }], "a grandchild whose parent has no pane opens beside the task's agent");
   assert.deepEqual(list.childOpen(kid, { space: { id: "s1" }, agents: [] }, []), [["space.select", { id: "s1" }], ["terminal.keep", { terminal: "t12", place: "tab" }]], "no pane to split: a tab");
   assert.equal(list.subAgents([{ address: "t12", parent: "t9", state: "live" }], ["t9"])[0].parent, "t9");
+  assert.deepEqual(list.subAgents([{ address: "t12", parent: "t9", state: "live", labels: { "herdr.phase": "needs-you" } }, { address: "t15", parent: "t9", state: "live" }], ["t9"]).map((k) => k.phase),
+    ["needs-you", ""], "the phase a child reported, none when it never did");
 });
 
 test("children: the jump to a blocked child opens it instead of peeking", () => {
