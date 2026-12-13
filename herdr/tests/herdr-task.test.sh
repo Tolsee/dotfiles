@@ -660,6 +660,38 @@ merged_heads="fresh-task	$(git -C "$tmp/repo" rev-parse fresh-task)"
 prune_verdict "$tmp/wt7" fresh-task false
 check "prune: a PR merged at its tip removes it" "remove: merged into main" "$verdict"
 
+# --- children: which child sessions look finished (the parent decides) ---
+ptop=$(git -C "$tmp/repo" rev-parse --show-toplevel)
+ctop=$(git -C "$tmp/wt7" rev-parse --show-toplevel)
+now_ms=$(( $(date +%s) * 1000 ))
+kid() { jq -cn --arg c "$1" --arg s "$2" --argjson ms "$3" '{cwd: $c, status: {state: $s}, status_ms: $ms}'; }
+child_verdict "$(kid "$ctop" working 0)" "$ptop"
+check "children: a working child is kept" "keep: working" "$verdict"
+child_verdict "$(kid "$ptop" blocked 0)" "$ptop"
+check "children: a blocked child is kept" "keep: waiting on you" "$verdict"
+child_verdict "$(kid "$ptop" "done" $(( now_ms - 25 * 60000 )))" "$ptop"
+check "children: a helper idle past the limit looks finished" "end: idle over 20m since its last turn" "$verdict"
+child_verdict "$(kid "$ptop" "done" $(( now_ms - 5 * 60000 )))" "$ptop"
+check "children: a helper idle a short while is kept" "keep: idle under 20m" "$verdict"
+mkdir -p "$pr_cache_dir"
+kid_pr() { jq -cn --arg s "$1" --arg h "$2" '{number: 5, state: $s, headRefOid: $h}' > "$(pr_cache_file "$ctop" fresh-task)"; }
+kid_pr MERGED "$(git -C "$ctop" rev-parse HEAD)"
+child_verdict "$(kid "$ctop" "done" "$now_ms")" "$ptop"
+check "children: own checkout, PR merged at its tip" "end: PR #5 merged|5" "$verdict|$pr_num"
+kid_pr MERGED 0000000
+child_verdict "$(kid "$ctop" idle "$now_ms")" "$ptop"
+check "children: commits after the merged PR keep it" "keep: commits after merged PR #5" "$verdict"
+kid_pr OPEN ""
+child_verdict "$(kid "$ctop" "done" 1)" "$ptop"
+check "children: an open PR keeps it, however long idle" "keep: open PR #5" "$verdict"
+kid_pr MERGED "$(git -C "$ctop" rev-parse HEAD)"
+echo dirty > "$ctop/dirty.txt"
+child_verdict "$(kid "$ctop" "done" "$now_ms")" "$ptop"
+check "children: uncommitted changes keep it" "keep: uncommitted changes" "$verdict"
+rm -f "$ctop/dirty.txt"
+child_verdict "$(jq -cn --arg l "$ptop" --arg c "$ctop" '{cwd: $l, foreground: {cwd: $c}, status: "done", status_ms: 1}')" "$ptop"
+check "children: the checkout it is in now, not where it started" "end: PR #5 merged" "$verdict"
+
 # --- tidy_caches: old PR answers and leftovers go, fresh ones stay ---
 mkdir -p "$pr_cache_dir" "$review_state_dir"
 touch "$pr_cache_dir/fresh.json"

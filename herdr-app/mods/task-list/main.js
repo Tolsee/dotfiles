@@ -155,7 +155,18 @@ export default class TaskList extends View {
     this.at = 0;
     this.gen = 0; // stream reads and drags in order: only the latest one's answer is kept
     this.refresh(cx);
-    cx.timer.every(REFRESH, () => this.refresh(cx, true));
+    cx.timer.every(REFRESH, () => { this.refresh(cx, true); this.noteChildren(cx); });
+  }
+
+  // Tell a parent agent once when a child session's PR merged, so it can end that child even
+  // when the merge came while it sat idle. The parent decides; nothing is ended here.
+  noteChildren(cx) {
+    if (this.noting) return;
+    this.noting = true;
+    cx.spawn(async () => {
+      try { await herdrTask(["children", "--notify"], { timeout: 60000 }); } catch {}
+      this.noting = false;
+    });
   }
 
   // The tasks to ask about: local spaces with a folder, "folder=title".
