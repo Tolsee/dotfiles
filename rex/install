@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Link Rex's init.lua (keys and the task workflow) and apply its look (settings.plist).
+# --uninstall removes the links again. Rerunning is safe.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib/link.sh
+source "$here/../lib/link.sh"
+if [[ "${1:-}" == --uninstall ]]; then unlink_ours "$HOME/.config/rex/init.lua"; exit 0; fi
+link "$here/.config/rex/init.lua" "$HOME/.config/rex/init.lua"
+# Rex's look (theme, font, padding, cursor) is app preferences, not init.lua; skipped while Rex runs.
+"$here/settings" apply || echo "Rex settings not applied: quit Rex and run ./rex/settings apply"

@@ -1,105 +1,30 @@
 #!/bin/bash
+# Install everything: each folder's own install, in order. Each links its files into $HOME
+# (lib/link.sh: an existing real file is moved to .backup first) and is safe to rerun.
+# ./setup --uninstall removes the links the simple config folders made.
+set -uo pipefail
+cd "$(dirname "$0")" || exit 1
 
-nvim_config_dir=$HOME/.config/nvim
-ghostty_config_dir=$HOME/.config/ghostty
-zshrc_config_file=$HOME/.zshrc
-nvim_old_config_dir=$HOME/.config/nvim-old
-ghostty_old_config_dir=$HOME/.config/ghostty-old
+# Config folders that only link files (and take --uninstall).
+configs=(zsh fzf nvim ghostty rex)
+# Then the tools: task commands, terminals, voice input, agents.
+tools=(task herdr herdr-app ai/hex ai/antigravity ai/mcps ai/agents ai/skills)
 
-if [[ $* == *--uninstall* ]]
-then
-    unlink $nvim_config_dir
+if [[ "${1:-}" == --uninstall ]]; then
+    for d in "${configs[@]}"; do "./$d/install" --uninstall; done
     exit 0
 fi
 
-if [[ -L "$nvim_config_dir" ]]
-then
-	rm $nvim_config_dir
-elif [[ -d "$nvim_config_dir" ]]
-then
-	mv $nvim_config_dir $nvim_old_config_dir
-fi
+failed=()
+for d in "${configs[@]}" "${tools[@]}"; do
+    echo "== $d"
+    "./$d/install" || failed+=("$d")
+done
+# The shared skills as a Devin plugin; skipped when devin is missing or logged out.
+echo "== ai/devin-plugin"
+./ai/devin-plugin/install -y || echo "Devin plugin not installed: run devin auth login, then ./ai/devin-plugin/install"
 
-if [[ -L "$ghostty_config_dir" ]]
-then
-	rm $ghostty_config_dir
-elif [[ -d "$ghostty_config_dir" ]]
-then
-	mv $ghostty_config_dir $ghostty_old_config_dir
-fi
-
-ln -s $PWD/nvim/.config/nvim $nvim_config_dir
-ln -s $PWD/ghostty/.config/ghostty $ghostty_config_dir
-ln -nsf $PWD/.zshrc $zshrc_config_file
-ln -nsf $PWD/zsh/functions $HOME/.config/zsh-functions
-mkdir -p $HOME/.config/fzf
-ln -nsf $PWD/fzf/fzfrc $HOME/.config/fzf/fzfrc
-mkdir -p $HOME/.config/rex
-ln -nsf $PWD/rex/.config/rex/init.lua $HOME/.config/rex/init.lua
-# The task workflow's commands (herdr-task, rex-task, herdr-status, herdr-sessionizer).
-./task/install
-# Rex's look (theme, font, padding, cursor) is app preferences, not init.lua; skipped while Rex runs.
-./rex/settings apply || echo "Rex settings not applied: quit Rex and run ./rex/settings apply"
-
-# Install Herdr and its agent integrations
-if [ -f "$PWD/herdr/install" ]
-then
-	echo "Installing Herdr..."
-	./herdr/install
-fi
-
-# Install the Herdr desktop app (with herdr-core) and its Tasks layout and keys
-if [ -f "$PWD/herdr-app/install" ]
-then
-	echo "Installing the Herdr app..."
-	./herdr-app/install
-fi
-
-# Install Hex (voice dictation) and wire it up for agents
-if [ -f "$PWD/ai/hex/install" ]
-then
-	echo "Installing Hex..."
-	./ai/hex/install
-fi
-
-# Install Antigravity CLI (agy) if not already installed
-if ! command -v agy &> /dev/null
-then
-	echo "Installing Antigravity CLI (agy)..."
-	if command -v brew &> /dev/null
-	then
-		brew install --cask antigravity-cli
-	else
-		curl -fsSL https://antigravity.google/cli/install.sh | bash
-	fi
-else
-	echo "Antigravity CLI (agy) is already installed."
-fi
-
-# Install global MCP configurations
-if [ -f "$PWD/ai/mcps/install" ]
-then
-	echo "Installing global MCP servers..."
-	./ai/mcps/install
-fi
-
-# Wire shared agent rules (CLAUDE.md/AGENTS.md symlinks + pointers)
-if [ -f "$PWD/ai/agents/install" ]
-then
-	echo "Installing agent rules..."
-	./ai/agents/install
-fi
-
-# Install global agent skills
-if [ -f "$PWD/ai/skills/install" ]
-then
-	echo "Installing agent skills..."
-	./ai/skills/install
-fi
-
-# Install the shared skills as a Devin plugin (skipped when devin is missing)
-if [ -f "$PWD/ai/devin-plugin/install" ]
-then
-	echo "Installing the Devin plugin..."
-	./ai/devin-plugin/install -y || echo "Devin plugin not installed: run devin auth login, then ./ai/devin-plugin/install"
+if [[ ${#failed[@]} -gt 0 ]]; then
+    printf 'Failed: %s (rerun ./<folder>/install to see why)\n' "${failed[*]}" >&2
+    exit 1
 fi

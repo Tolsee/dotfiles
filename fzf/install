@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Link the vim-mode fzf defaults (~/.config/fzf/fzfrc), read by the shell and the task pickers.
+# --uninstall removes the links again. Rerunning is safe.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib/link.sh
+source "$here/../lib/link.sh"
+if [[ "${1:-}" == --uninstall ]]; then unlink_ours "$HOME/.config/fzf/fzfrc"; exit 0; fi
+link "$here/fzfrc" "$HOME/.config/fzf/fzfrc"

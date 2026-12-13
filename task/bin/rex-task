@@ -476,7 +476,7 @@ cmd_review() {
     error_mode="layer" error_session=$session
     cwd=$(block_cwd "$session" "$block")
     [[ -n "$cwd" ]] || die "no working directory for the focused pane"
-    if terminal_blocks "$session" | cut -f2 | grep -qx reviewer; then
+    if grep -qx reviewer <<<"$(terminal_blocks "$session" | cut -f2)"; then
         die "reviewers for this session are still open; close them (ctrl+b>x) for a fresh review"
     fi
     plan=$(task_json review-plan --cwd "$cwd")
