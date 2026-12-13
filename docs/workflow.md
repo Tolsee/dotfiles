@@ -73,6 +73,13 @@ default branch and refreshes in the background.
   Stop hook `ai/claude/hooks/children-stop.sh` blocks the parent once per such set, and the app
   sidebar's timer (`herdr-task children --notify`) sends an idle parent one note per merged
   child. `herdr-task end-child <name>` ends it and prune-worktrees its checkout.
+- **Children in Rex**: the same commands work in Rex. `herdr-task child <name> -- claude "..."`
+  opens the child as a pane right of its parent and records the parent link, name and phase in
+  `~/.local/state/herdr-task/children` (Rex has no parent link, phase label or agent status of
+  its own). The UserPromptSubmit hook `ai/claude/hooks/child-turn.sh` marks a turn begun, so the
+  child counts as working until it reports, and `report` prompts the parent on `ready`,
+  `needs-you` or `done`, since Rex does not wake a parent when its child stops.
+  `lib/task/children.sh` reaches either app through its `be_*` functions.
 - **Delegation** goes to the cheapest model that fits (`ai/claude/CLAUDE.md`, Model routing).
 
 ## Checks

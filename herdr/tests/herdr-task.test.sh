@@ -702,25 +702,72 @@ child_verdict "$(jq -cn --arg c "$ptop" '{cwd: $c, status: {state: "working"}, l
 check "children: working again after done is kept" "keep: working" "$verdict"
 
 # --- child-report-stop.sh: a child's turn without a successful report is asked for one ---
-mkdir -p "$tmp/hcbin" "$HOME/bin"
-printf '#!/bin/sh\necho "{\\"parent\\":\\"${FAKE_HC_PARENT:-}\\",\\"labels\\":{\\"herdr.phase_ms\\":\\"${FAKE_PHASE_MS:-}\\"}}"\n' > "$tmp/hcbin/hc"
-printf '#!/bin/sh\n' > "$HOME/bin/herdr-task"
-chmod +x "$tmp/hcbin/hc" "$HOME/bin/herdr-task"
+mkdir -p "$HOME/bin"
+# A stand-in herdr-task whose `self` answers from FAKE_PARENT and FAKE_PHASE_MS.
+printf '#!/bin/sh\necho "{\\"parent\\":\\"${FAKE_PARENT:-}\\",\\"phase_ms\\":${FAKE_PHASE_MS:-0}}"\n' > "$HOME/bin/herdr-task"
+chmod +x "$HOME/bin/herdr-task"
 # The turn's prompt arrived at 2026-12-13T07:00:00Z (1797145200000 ms); a tool result is no prompt.
 { echo '{"type":"user","timestamp":"2026-12-13T06:00:00.100Z","message":{"content":"first"}}'
   echo '{"type":"user","timestamp":"2026-12-13T07:00:00.250Z","message":{"content":"do the thing"}}'
   echo '{"type":"user","timestamp":"2026-12-13T07:05:00.000Z","message":{"content":[{"type":"tool_result","content":"ok"}]}}'; } > "$tmp/turn.jsonl"
-stop_hook() { # stop_hook <phase_ms label> [active]: the decision, or nothing
-    printf '{"transcript_path":"%s","stop_hook_active":%s}' "$tmp/turn.jsonl" "${2:-false}" |
-        FAKE_PHASE_MS=$1 PATH="$tmp/hcbin:$PATH" HC_TERMINAL_ID=t9 sh "$root/ai/claude/hooks/child-report-stop.sh" | jq -r '.decision // empty'
+stop_hook() { # stop_hook <phase_ms> [active] [env...]: the decision, or nothing
+    local ms=$1 active=${2:-false}
+    shift 2 2>/dev/null || shift $#
+    printf '{"transcript_path":"%s","stop_hook_active":%s}' "$tmp/turn.jsonl" "$active" |
+        env FAKE_PHASE_MS="${ms:-0}" "${@:-HC_TERMINAL_ID=t9}" sh "$root/ai/claude/hooks/child-report-stop.sh" | jq -r '.decision // empty'
 }
-export FAKE_HC_PARENT=t5
+export FAKE_PARENT=t5
 check "child report hook: a report from an earlier turn does not count" block "$(stop_hook 1797141600000)"
 check "child report hook: never reported" block "$(stop_hook "")"
 check "child report hook: a report this turn lets it stop" "" "$(stop_hook 1797145260000)"
 check "child report hook: asks only once" "" "$(stop_hook "" true)"
-FAKE_HC_PARENT=""
+check "child report hook: a Rex child is asked too" block "$(stop_hook "" false REX_BLOCK=block:k1)"
+check "child report hook: silent outside a terminal" "" "$(env -u HC_TERMINAL_ID -u REX_BLOCK sh -c 'printf "{\"transcript_path\":\"%s\"}" "$1" | sh "$2"' _ "$tmp/turn.jsonl" "$root/ai/claude/hooks/child-report-stop.sh")"
+FAKE_PARENT=""
 check "child report hook: silent without a parent" "" "$(stop_hook "")"
+unset FAKE_PARENT
+rm -f "$HOME/bin/herdr-task"
+
+# --- Rex children: child, turn, report, children, result and end-child over a fake rex ---
+mkdir -p "$tmp/rexbin"
+cat > "$tmp/rexbin/rex" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$REX_LOG"
+case "$1 $2" in
+    "block call") case " $FAKE_REX_GONE " in *" $4 "*) exit 1 ;; esac
+        printf '{"foreground":{"name":"claude","cwd":"%s"}}\n' "$FAKE_REX_CWD" ;;
+    "block close") ;;
+    split*) echo '{"block_ids":["block:kid1"]}' ;;
+    send*) ;;
+esac
+EOF
+chmod +x "$tmp/rexbin/rex"
+rex_env=(env -u HC_TERMINAL_ID PATH="$tmp/rexbin:$PATH" XDG_STATE_HOME="$tmp/rexstate" REX_LOG="$tmp/rex.log" FAKE_REX_CWD="$ptop")
+: > "$tmp/rex.log"
+check "rex child: prints the new pane" "block:kid1" "$(cd "$ptop" && "${rex_env[@]}" REX_BLOCK=block:me bash "$task" child helper -- claude "look")"
+check "rex child: split right of the parent, unfocused, labelled" 1 "$(grep -c -- '^split -s block:me -b block:me --split=right --focus=false --label helper --json -- claude look$' "$tmp/rex.log")"
+check "rex child: the parent link is recorded" "block:me|helper|rex" \
+    "$(jq -r '"\(.parent)|\(.name)|\(.backend)"' "$tmp/rexstate/herdr-task/children/block_kid1.json")"
+check "rex self: the child knows its parent" "block:me" "$("${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" self --json | jq -r .parent)"
+check "rex self: the parent has none" "" "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" self --json | jq -r .parent)"
+"${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" turn
+check "rex children: mid-turn is working" "keep: working" \
+    "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json | jq -r '.[0].verdict')"
+check "rex report: a parent-less pane cannot report" 1 "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" report build x >/dev/null 2>&1; echo $?)"
+: > "$tmp/rex.log"
+"${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" report "done" $'Looked it up.\nDetails.'
+check "rex report: done is sent to the parent as a prompt" 1 "$(grep -c '^send --submit -s block:me -b block:me herdr-task: your child session helper (block:kid1) reported done: Looked it up.' "$tmp/rex.log")"
+"${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" report build "Still going."
+check "rex report: build does not wake the parent" 1 "$(grep -c '^send' "$tmp/rex.log")"
+check "rex children: phase and result" "helper|build|Still going." \
+    "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json | jq -r '.[0] | "\(.name)|\(.phase)|\(.result)"')"
+check "rex result: by name" "Still going." "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" result helper)"
+check "rex end-child: not another pane's child" 1 "$("${rex_env[@]}" REX_BLOCK=block:other bash "$task" end-child block:kid1 >/dev/null 2>&1; echo $?)"
+"${rex_env[@]}" REX_BLOCK=block:me bash "$task" end-child helper 2>/dev/null
+check "rex end-child: closes the pane" 1 "$(grep -c '^block close -s block:kid1 block:kid1$' "$tmp/rex.log")"
+check "rex end-child: forgets the child" "[]" "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json)"
+check "child-turn hook: records the turn in Rex" 0 \
+    "$(printf '{}' | env -u HC_TERMINAL_ID REX_BLOCK=block:x HOME="$tmp/nohome" sh "$root/ai/claude/hooks/child-turn.sh"; echo $?)"
 
 # --- tidy_caches: old PR answers and leftovers go, fresh ones stay ---
 mkdir -p "$pr_cache_dir" "$review_state_dir"

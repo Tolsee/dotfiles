@@ -19,7 +19,14 @@
 #   herdr-task prune-worktree PATH        the same check for one worktree, removed without
 #                                         asking; run by the worktree-cleanup plugin when its
 #                                         workspace closes
-#   herdr-task children [--of T] [--json] this hc terminal's (or T's) child sessions, each
+#   herdr-task child NAME [--cwd DIR] -- CMD...
+#                                         start CMD as your child session (Rex: a pane to the
+#                                         right; Herdr app: a background terminal) and print its
+#                                         id. Child commands work in both: in Rex the parent
+#                                         link lives in herdr-task's state, in the app in hc
+#   herdr-task self [--json]              this session's backend, id, parent and last phase
+#   herdr-task turn                       a Rex child records that a turn began (a hook runs it)
+#   herdr-task children [--of T] [--json] this terminal's (or T's) child sessions, each
 #                                         "end: why" when it looks finished (its PR merged at
 #                                         its tip, or a same-checkout helper idle over
 #                                         $HERDR_TASK_CHILD_IDLE minutes, default 20) or
@@ -29,10 +36,12 @@
 #   herdr-task end-child T                end your child session T and its own sessions, then
 #                                         prune-worktree its checkout when it had its own
 #   herdr-task report <phase> [RESULT|-]  a child session records its phase (groom, build, pr,
-#                                         ready, needs-you, done) on its hc terminal and, with
-#                                         RESULT, what its parent should know; a Stop hook asks
-#                                         every child turn for one
-#   herdr-task result T                   the last result child T reported (instead of hc read)
+#                                         ready, needs-you, done) and, with RESULT, what its
+#                                         parent should know; a Stop hook asks every child turn
+#                                         for one. In Rex, ready, needs-you and done also
+#                                         prompt the parent
+#   herdr-task result T                   the last result child T reported (instead of reading
+#                                         its screen)
 #   herdr-task open [PANE]                open the focused (or given) pane's ticket or PR in the
 #                                         browser, with a picker when there are several
 #   herdr-task tag <ticket> [-t TITLE]    tag the current workspace with a ticket created
@@ -172,6 +181,9 @@ case "${1:-}" in
     end-child) cmd_end_child "${2:?terminal}" ;;
     report) shift; cmd_report "$@" ;;
     result) cmd_result "${2:?terminal}" ;;
+    child) shift; cmd_child "$@" ;;
+    self) shift; cmd_self "$@" ;;
+    turn) cmd_turn ;;
     -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
-    *) die "unknown command: $1 (start, tag, open, links, pr, review, ship, open-file, open-ticket, retag, prune, prune-worktree, children, end-child, report, result, projects, parse, prepare, clone, stream, streams, doing, related; --help)" ;;
+    *) die "unknown command: $1 (start, tag, open, links, pr, review, ship, open-file, open-ticket, retag, prune, prune-worktree, children, end-child, report, result, child, self, turn, projects, parse, prepare, clone, stream, streams, doing, related; --help)" ;;
 esac

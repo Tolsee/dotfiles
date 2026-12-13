@@ -75,7 +75,7 @@ herdr_app_bin="${HERDR_APP_BIN:-herdr-app}"
 # The Herdr app's task mods and the Claude status line call projects, parse, prepare, clone, links and
 # pr (and the sidebar's stream, streams), which need no herdr TUI; nor does start in the app.
 case "${1:-}" in
-    projects | parse | prepare | clone | links | pr | stream | streams | doing | related | children | end-child | report | result) ;;
+    projects | parse | prepare | clone | links | pr | stream | streams | doing | related | children | end-child | report | result | child | self | turn) ;;
     start) [[ -n "$herdr_bin" || ( -n "${HC_TERMINAL_ID:-}" && -z "${HERDR_ENV:-}" ) ]] || die "herdr is required" ;;
     *) [[ -n "$herdr_bin" ]] || die "herdr is required" ;;
 esac

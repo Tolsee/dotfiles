@@ -1,9 +1,9 @@
 #!/bin/sh
-# Claude Code Stop hook: a parent agent whose hc child sessions look finished (`herdr-task
+# Claude Code Stop hook: a parent agent whose child sessions (hc or Rex) look finished (`herdr-task
 # children`: its PR merged, or a same-checkout helper idle a while) is blocked once per set of
 # them and asked to end the ones it no longer needs. The parent decides; nothing ends here.
 input=$(cat)
-[ -n "${HC_TERMINAL_ID:-}" ] || exit 0
+[ -n "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ] || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 [ -x "$HOME/bin/herdr-task" ] || exit 0
 [ "$(printf '%s' "$input" | jq -r '.stop_hook_active // false')" = true ] && exit 0
