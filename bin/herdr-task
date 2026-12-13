@@ -28,6 +28,11 @@
 #                                         sidebar's timer)
 #   herdr-task end-child T                end your child session T and its own sessions, then
 #                                         prune-worktree its checkout when it had its own
+#   herdr-task report <phase> [RESULT|-]  a child session records its phase (groom, build, pr,
+#                                         ready, needs-you, done) on its hc terminal and, with
+#                                         RESULT, what its parent should know; a Stop hook asks
+#                                         every child turn for one
+#   herdr-task result T                   the last result child T reported (instead of hc read)
 #   herdr-task open [PANE]                open the focused (or given) pane's ticket or PR in the
 #                                         browser, with a picker when there are several
 #   herdr-task tag <ticket> [-t TITLE]    tag the current workspace with a ticket created
@@ -181,7 +186,7 @@ herdr_app_bin="${HERDR_APP_BIN:-herdr-app}"
 # The Herdr app's task mods and the Claude status line call projects, parse, prepare, clone, links and
 # pr (and the sidebar's stream, streams), which need no herdr TUI; nor does start in the app.
 case "${1:-}" in
-    projects | parse | prepare | clone | links | pr | stream | streams | doing | related | children | end-child) ;;
+    projects | parse | prepare | clone | links | pr | stream | streams | doing | related | children | end-child | report | result) ;;
     start) [[ -n "$herdr_bin" || ( -n "${HC_TERMINAL_ID:-}" && -z "${HERDR_ENV:-}" ) ]] || die "herdr is required" ;;
     *) [[ -n "$herdr_bin" ]] || die "herdr is required" ;;
 esac
@@ -862,6 +867,7 @@ cmd_prune_worktree() {
 
 child_idle_min="${HERDR_TASK_CHILD_IDLE:-20}"
 child_notes_dir="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-task/child-notes"
+child_reports_dir="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-task/reports"
 
 # child_verdict <child terminal JSON from hc get> <parent's checkout>: set the caller's verdict
 # to "end: why" (looks finished) or "keep: why", and pr_num to its PR number when it has one.
@@ -877,6 +883,7 @@ child_verdict() {
         working) verdict="keep: working"; return ;;
         blocked) verdict="keep: waiting on you"; return ;;
     esac
+    [[ "$(jq -r '.labels["herdr.phase"] // ""' <<<"$t")" != needs-you ]] || { verdict="keep: needs a decision (see its result)"; return; }
     top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
     if [[ -n "$top" && "$top" != "$parent_top" ]]; then
         b=$(git -C "$top" symbolic-ref --short -q HEAD || true)
@@ -903,7 +910,9 @@ child_verdict() {
     fi
     since=$(jq -r '.status_ms // 0' <<<"$t")
     now=$(( $(date +%s) * 1000 ))
-    if (( since > 0 && now - since > child_idle_min * 60000 )); then
+    if [[ "$(jq -r '.labels["herdr.phase"] // ""' <<<"$t")" == "done" ]]; then
+        verdict="end: reported done"
+    elif (( since > 0 && now - since > child_idle_min * 60000 )); then
         verdict="end: idle over ${child_idle_min}m since its last turn"
     else
         verdict="keep: idle under ${child_idle_min}m"
@@ -911,7 +920,8 @@ child_verdict() {
 }
 
 # child_rows <parent address> <hc ls JSON>: one JSON object per live agent child of the parent,
-# {address, name, cwd, verdict, pr}. Programs (servers, watchers) are not agents and never listed.
+# {address, name, cwd, verdict, pr, phase, result}: result is the first line of its last report.
+# Programs (servers, watchers) are not agents and never listed.
 child_rows() {
     local parent=$1 terms=$2 ptop addr t
     ptop=$(hc get "$parent" --json 2>/dev/null | jq -r '.foreground.cwd // .cwd // ""' || true)
@@ -920,9 +930,41 @@ child_rows() {
         '.terminals[] | select(.parent == $p and .state == "live" and .agent != null) | .address' <<<"$terms"); do
         t=$(hc get "$addr" --json 2>/dev/null) || continue
         child_verdict "$t" "$ptop"
-        jq -c --arg v "$verdict" --arg pr "$pr_num" \
-            '{address, name: (.name // .address), cwd: (.foreground.cwd // .cwd), verdict: $v, pr: $pr}' <<<"$t"
+        jq -c --arg v "$verdict" --arg pr "$pr_num" --arg r "$(head -n1 "$child_reports_dir/$addr.md" 2>/dev/null | cut -c1-160)" \
+            '{address, name: (.name // .address), cwd: (.foreground.cwd // .cwd), verdict: $v, pr: $pr,
+              phase: (.labels["herdr.phase"] // ""), result: $r}' <<<"$t"
     done
+}
+
+# report <phase> [result | -]: a child session records where it is and, with a result, what
+# its parent should know (stdin with -). The phase is an hc label on its terminal (so helpers
+# sharing a branch each keep their own, and the sidebar shows it); the result replaces the last
+# one in a file per terminal, read with `herdr-task result`. Phases: groom, build, pr (PR open,
+# being babysat), ready (merge-ready, waiting on a person), needs-you (a decision or answer is
+# needed: say which in the result), done (the work asked for is finished).
+cmd_report() {
+    local phase=${1:-} text=${2:-} me=${HC_TERMINAL_ID:-}
+    case "$phase" in
+        groom | build | pr | ready | needs-you | done) ;;
+        *) die "phase must be one of: groom build pr ready needs-you done" ;;
+    esac
+    [[ -n "$me" ]] || die "not in an hc terminal"
+    command -v hc >/dev/null 2>&1 || die "hc not found"
+    [[ "$text" != - ]] || text=$(cat)
+    if [[ -n "$text" ]]; then
+        mkdir -p "$child_reports_dir"
+        printf '%s\n' "$text" > "$child_reports_dir/$me.md.$$" && mv -f "$child_reports_dir/$me.md.$$" "$child_reports_dir/$me.md"
+    fi
+    hc label "$me" "herdr.phase=$phase" "herdr.phase_ms=$(( $(date +%s) * 1000 ))" >/dev/null || die "hc label failed"
+}
+
+# result <T>: the last result child T reported (empty when it never did).
+cmd_result() {
+    local addr
+    command -v hc >/dev/null 2>&1 || die "hc not found"
+    addr=$(hc get "${1:?terminal}" --json 2>/dev/null | jq -r '.address // empty') || true
+    [[ -n "$addr" ]] || die "no terminal $1"
+    cat "$child_reports_dir/$addr.md" 2>/dev/null || true
 }
 
 # children [--of T] [--json]: the caller's (or T's) live agent children with a verdict each,
@@ -968,7 +1010,8 @@ cmd_children() {
     if [[ -n "$json" ]]; then
         printf '%s\n' "$rows"
     else
-        jq -r '.[] | "\(.name) (\(.address))\t\(.verdict)"' <<<"$rows"
+        jq -r '.[] | "\(.name) (\(.address))\t\(if .phase != "" then "[\(.phase)] " else "" end)\(.verdict)"
+            + (if .result != "" then "\n    \(.result)" else "" end)' <<<"$rows"
     fi
 }
 
@@ -2177,6 +2220,8 @@ case "${1:-}" in
     related) shift; cmd_related "$@" ;;
     children) shift; cmd_children "$@" ;;
     end-child) cmd_end_child "${2:?terminal}" ;;
+    report) shift; cmd_report "$@" ;;
+    result) cmd_result "${2:?terminal}" ;;
     -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0" ;;
-    *) die "unknown command: $1 (start, tag, open, links, pr, review, ship, open-file, open-ticket, retag, prune, prune-worktree, children, end-child, projects, parse, prepare, clone, stream, streams, doing, related; --help)" ;;
+    *) die "unknown command: $1 (start, tag, open, links, pr, review, ship, open-file, open-ticket, retag, prune, prune-worktree, children, end-child, report, result, projects, parse, prepare, clone, stream, streams, doing, related; --help)" ;;
 esac
