@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Install the Antigravity CLI (agy) when it is missing: Homebrew when there, else its installer.
+set -euo pipefail
+if command -v agy >/dev/null 2>&1; then
+    echo "Antigravity CLI (agy) is already installed."
+elif command -v brew >/dev/null 2>&1; then
+    brew install --cask antigravity-cli
+else
+    curl -fsSL https://antigravity.google/cli/install.sh | bash
+fi

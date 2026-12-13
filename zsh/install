@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Link the shell config: ~/.zshrc and the zsh functions it loads.
+# --uninstall removes the links again. Rerunning is safe.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib/link.sh
+source "$here/../lib/link.sh"
+if [[ "${1:-}" == --uninstall ]]; then
+    unlink_ours "$HOME/.zshrc"
+    unlink_ours "$HOME/.config/zsh-functions"
+    exit 0
+fi
+link "$dotfiles_root/.zshrc" "$HOME/.zshrc"
+link "$here/functions" "$HOME/.config/zsh-functions"
