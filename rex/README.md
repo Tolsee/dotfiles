@@ -1,7 +1,8 @@
 # Rex
 
-Config for [Rex](https://www.superlogical.com/rex), the terminal multiplexer. `setup` links
-`~/.config/rex/init.lua` and `~/bin/rex-task` here, and applies `settings.plist`.
+Config for [Rex](https://www.superlogical.com/rex), the terminal multiplexer. `./rex/install`
+links `~/.config/rex/init.lua` here and applies `settings.plist`; `rex-task` is linked by
+`./task/install` (both run from `./setup`).
 
 ## Keys
 
@@ -41,5 +42,5 @@ Theme, font, padding, cursor and selection are app preferences (`com.superlogica
 
 ```sh
 rex/settings save    # copy them into rex/settings.plist, then commit
-rex/settings apply   # write them back (quit Rex first); setup runs this
+rex/settings apply   # write them back (quit Rex first); rex/install runs this
 ```

@@ -22,25 +22,13 @@ if [[ "$(uname -s)" == Darwin ]] && ! command -v terminal-notifier >/dev/null 2>
     brew install terminal-notifier
 fi
 
-mkdir -p "$config_dir" "$HOME/bin"
-
-if [[ -L "$config_file" ]]; then
-    rm "$config_file"
-elif [[ -e "$config_file" ]]; then
-    backup_file="$config_file.backup"
-    if [[ -e "$backup_file" ]]; then
-        printf 'Refusing to overwrite existing backup: %s\n' "$backup_file" >&2
-        exit 1
-    fi
-    mv "$config_file" "$backup_file"
-fi
-
-ln -s "$config_source" "$config_file"
+# shellcheck source=../lib/link.sh
+source "$dotfiles_root/lib/link.sh"
+link "$config_source" "$config_file"
 # herdr-task, herdr-status and herdr-sessionizer, which the config's keys and status bar run.
 "$dotfiles_root/task/install"
-# Vim-mode fzf defaults for the popups' pickers (also linked by ./setup for the shell).
-mkdir -p "$HOME/.config/fzf"
-ln -nsf "$dotfiles_root/fzf/fzfrc" "$HOME/.config/fzf/fzfrc"
+# Vim-mode fzf defaults for the popups' pickers.
+"$dotfiles_root/fzf/install"
 
 herdr config check
 
@@ -69,7 +57,7 @@ for plugin in testy-cool/herdr-sidebar-config mrolafsson/herdr-github@v0.11.0 \
         have=$(herdr plugin list --json 2>/dev/null | jq -r --arg o "${repo%%/*}" --arg r "${repo##*/}" '
             [.result.plugins[]? | select(.source.owner == $o and .source.repo == $r)][0]
             | if . == null then "-" else (.source.requested_ref // "") end' 2>/dev/null || echo -)
-    elif herdr plugin list 2>/dev/null | grep -qi "${repo##*/}"; then
+    elif grep -qi "${repo##*/}" <<<"$(herdr plugin list 2>/dev/null)"; then
         have=$want # without jq, an installed plugin is left as it is
     else
         have=-
@@ -85,14 +73,14 @@ for plugin in testy-cool/herdr-sidebar-config mrolafsson/herdr-github@v0.11.0 \
 done
 
 # Worktree cleanup: removes a task worktree when its workspace closes, if the branch merged.
-if ! herdr plugin list 2>/dev/null | grep -q 'dotfiles.worktree-cleanup'; then
+if ! grep -q 'dotfiles.worktree-cleanup' <<<"$(herdr plugin list 2>/dev/null)"; then
     herdr plugin link "$herdr_root/plugins/worktree-cleanup"
 fi
 
 # Task plugin: review/ship actions (prefix+y, prefix+u), Ctrl-click handlers for Linear and
 # file:// links, and the startup/worktree/agent hooks that put task tags back after a server
 # restart. Herdr rereads a linked manifest from disk when the server starts.
-if ! herdr plugin list 2>/dev/null | grep -q 'dotfiles.task'; then
+if ! grep -q 'dotfiles.task' <<<"$(herdr plugin list 2>/dev/null)"; then
     herdr plugin link "$herdr_root/plugins/task"
 fi
 
