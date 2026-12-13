@@ -11,4 +11,5 @@ if ! command -v devin >/dev/null; then
 fi
 
 "$PLUGIN_DIR/sync"
-devin plugins install "$PLUGIN_DIR" "$@"
+# A local path installs on this machine only: devin refuses to sync one to Devin Cloud.
+devin plugins install --local "$PLUGIN_DIR" "$@"
