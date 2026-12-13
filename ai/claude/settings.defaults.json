@@ -113,6 +113,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/child-turn.sh\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SessionStart": [
