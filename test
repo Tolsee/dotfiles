@@ -101,7 +101,12 @@ check_aws() {
 
 check_mcps() {
     command -v node >/dev/null || { skip mcps "node not installed"; return 0; }
-    node --test ai/mcps/install.test.cjs
+    node --test ai/mcps/install.test.cjs || return 1
+    # The test evals the source; this runs the real script, as node loads it (the root package.json is ESM).
+    local home
+    home=$(mktemp -d)
+    HOME=$home ./ai/mcps/install >/dev/null || { echo "ai/mcps/install failed"; rm -r "$home"; return 1; }
+    rm -r "$home"
 }
 
 check_app() {

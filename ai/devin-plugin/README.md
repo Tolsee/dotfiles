@@ -12,7 +12,7 @@ personal Herdr and work-setup specifics, and MCP servers are installed in Devin 
 CLI, once `devin auth login` is done:
 
 ```bash
-./ai/devin-plugin/install        # syncs the skills, then devin plugins install (asks to trust)
+./ai/devin-plugin/install        # syncs the skills, then devin plugins install --local (asks to trust)
 ./ai/devin-plugin/install -y     # skip the trust prompt (what ./setup does)
 devin plugins info tulsi-skills  # check it
 ```
