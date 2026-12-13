@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Shared setup: glyphs, settings, detach, messages, the dependency check, project picking.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # Nerd Font glyphs as raw UTF-8 bytes: \u escapes come out as literal text in a C locale,
 # which is what herdr popups run in. U+F41B nf-oct-issue_opened (Nerd Fonts ships no Linear

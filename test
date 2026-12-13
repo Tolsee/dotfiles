@@ -3,7 +3,7 @@
 #
 #   lint    shellcheck on every shell script (legacy scripts only at error level), zsh -n
 #   config  TOML and JSON files parse; the herdr keymap docs match config.toml; the app's keys match the TUI's
-#   herdr   herdr-task and herdr-status against a fake herdr (herdr/tests)
+#   herdr   herdr-task and herdr-status against a fake herdr (task/tests)
 #   fzf     the vim-mode fzf defaults, driven through a pseudo-terminal (fzf/test_fzfrc.py)
 #   aws     ai/aws unit tests
 #   mcps    ai/mcps installer tests
@@ -86,7 +86,7 @@ PY
 
 check_herdr() {
     command -v jq >/dev/null || { skip herdr "jq not installed"; return 0; }
-    bash herdr/tests/herdr-task.test.sh
+    bash task/tests/herdr-task.test.sh
 }
 
 check_fzf() {

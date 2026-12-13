@@ -1,0 +1,11 @@
+#!/bin/bash
+# Link the task workflow's commands into ~/bin: herdr-task (Herdr TUI and app), rex-task
+# (Rex), herdr-status and herdr-sessionizer. The Claude hooks in task/hooks are linked by
+# ai/agents/install, which also merges the settings that run them. Rerunning is safe.
+set -euo pipefail
+task_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+mkdir -p "$HOME/bin"
+for cmd in herdr-task rex-task herdr-status herdr-sessionizer; do
+    ln -nsf "$task_dir/bin/$cmd" "$HOME/bin/$cmd"
+done
+echo "linked ~/bin/{herdr-task,rex-task,herdr-status,herdr-sessionizer} -> $task_dir/bin/"

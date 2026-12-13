@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Child sessions: their verdicts, reports and ending them.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # --- Child sessions: their parent agent ends the ones it no longer needs ------------------
 # Nothing here ends a child by itself. children reports which look finished, the Claude Stop

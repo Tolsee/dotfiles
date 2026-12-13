@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Streams of work and the sidebar's doing line.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # --- Streams of work -----------------------------------------------------------------------
 # The Herdr app's sidebar groups task spaces by stream. A stream is saved per branch in the

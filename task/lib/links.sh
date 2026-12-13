@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Task links and the shared PR cache, plus the TUI pane helpers they use.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # stop_codex_brokers <path>: shut down the Codex Claude Code plugin's app-server brokers for a
 # workspace path, in its own data dir and in codex-review's. They outlive crashed or subagent

@@ -51,10 +51,10 @@ rex.bind("resize/down", "pane.resize", { direction = "down" })
 rex.bind("resize/up", "pane.resize", { direction = "up" })
 rex.bind("resize/right", "pane.resize", { direction = "right" })
 
--- Task workflow (bin/rex-task), on Herdr's popup keys. prefix+t and prefix+o ask with Rex's
--- built-in input box and picker (rex.ui); bin/rex-task answers and does the work. While the app
--- can't show those prompts (rex.ui says "unsupported"), they fall back to bin/rex-task in a
--- floating pane that closes when the script exits. Every bin/rex-task run loads the private
+-- Task workflow (task/bin/rex-task), on Herdr's popup keys. prefix+t and prefix+o ask with Rex's
+-- built-in input box and picker (rex.ui); task/bin/rex-task answers and does the work. While the app
+-- can't show those prompts (rex.ui says "unsupported"), they fall back to task/bin/rex-task in a
+-- floating pane that closes when the script exits. Every task/bin/rex-task run loads the private
 -- shell config (HERDR_TASK_PROJECT_ROOTS) the way Herdr's popups did.
 local terminal = "com.superlogical.terminal"
 local home = os.getenv("HOME")

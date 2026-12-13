@@ -122,30 +122,30 @@
 
 set -euo pipefail
 
-# This script's own path (fzf reloads call it again), and the commands in lib/task,
+# This script's own path (fzf reloads call it again), and the commands in task/lib,
 # sourced in this order (later files use earlier ones).
-# shellcheck disable=SC2034 # read in lib/task/links.sh
+# shellcheck disable=SC2034 # read in task/lib/links.sh
 task_self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-task_lib="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/task" && pwd)"
-# shellcheck source=../lib/task/common.sh
+task_lib="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib" && pwd)"
+# shellcheck source=../lib/common.sh
 source "$task_lib/common.sh"
-# shellcheck source=../lib/task/ticket.sh
+# shellcheck source=../lib/ticket.sh
 source "$task_lib/ticket.sh"
-# shellcheck source=../lib/task/repo.sh
+# shellcheck source=../lib/repo.sh
 source "$task_lib/repo.sh"
-# shellcheck source=../lib/task/start.sh
+# shellcheck source=../lib/start.sh
 source "$task_lib/start.sh"
-# shellcheck source=../lib/task/prune.sh
+# shellcheck source=../lib/prune.sh
 source "$task_lib/prune.sh"
-# shellcheck source=../lib/task/children.sh
+# shellcheck source=../lib/children.sh
 source "$task_lib/children.sh"
-# shellcheck source=../lib/task/links.sh
+# shellcheck source=../lib/links.sh
 source "$task_lib/links.sh"
-# shellcheck source=../lib/task/tui.sh
+# shellcheck source=../lib/tui.sh
 source "$task_lib/tui.sh"
-# shellcheck source=../lib/task/app.sh
+# shellcheck source=../lib/app.sh
 source "$task_lib/app.sh"
-# shellcheck source=../lib/task/streams.sh
+# shellcheck source=../lib/streams.sh
 source "$task_lib/streams.sh"
 
 # Sourced for tests: define the functions and stop.
