@@ -62,6 +62,12 @@ default branch and refreshes in the background.
 - **Stop hook** (`ai/claude/hooks/pr-watch-stop.sh`): a Claude session that opened a PR that is
   still open, with nothing watching it, is blocked once and told to babysit it. It reads the PR
   cache, so it costs no model call and no `gh` call.
+- **Child cleanup**: a parent agent ends its own child sessions, by judgement.
+  `herdr-task children` marks the ones that look finished (PR merged at its tip and the checkout
+  clean, or a same-checkout helper idle over `HERDR_TASK_CHILD_IDLE` minutes, default 20); the
+  Stop hook `ai/claude/hooks/children-stop.sh` blocks the parent once per such set, and the app
+  sidebar's timer (`herdr-task children --notify`) sends an idle parent one note per merged
+  child. `herdr-task end-child <name>` ends it and prune-worktrees its checkout.
 - **Delegation** goes to the cheapest model that fits (`ai/claude/CLAUDE.md`, Model routing).
 
 ## Checks
