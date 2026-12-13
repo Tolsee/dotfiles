@@ -777,6 +777,67 @@ check "rex end-child: forgets the child" "[]" "$("${rex_env[@]}" REX_BLOCK=block
 check "child-turn hook: records the turn in Rex" 0 \
     "$(printf '{}' | env -u HC_TERMINAL_ID REX_BLOCK=block:x HOME="$tmp/nohome" sh "$root/task/hooks/child-turn.sh"; echo $?)"
 
+# --- review, ship and prune in Rex (TASK_MUX=rex), over a fake rex with sessions ---
+# Session sN's first terminal is block sN-b, working in $rd/cwd-sN; splits add rN blocks; a
+# block listed in $rd/agents runs claude.
+rd="$tmp/rexmux" && mkdir -p "$rd/bin"
+cat > "$rd/bin/rex" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$REX_LOG"
+d=$FAKE_REX_DIR
+case "$1 $2" in
+    "block ls") { echo "$4-b"; cat "$d/blocks-$4" 2>/dev/null; } \
+        | jq -Rn '{blocks: [inputs | select(. != "") | {block_id: ., creator_name: "com.superlogical.terminal"}]}' ;;
+    "block call")
+        cwd=$(cat "$d/cwd-$6" 2>/dev/null || cat "$d/cwd-$4")
+        name=zsh; grep -qx "$6" "$d/agents" 2>/dev/null && name=claude
+        printf '{"foreground":{"name":"%s","cwd":"%s"}}\n' "$name" "$cwd" ;;
+    "ls --json") ls "$d" | sed -n 's/^cwd-\(s[0-9]*\)$/\1/p' | jq -Rn '{sessions: [inputs | {session_id: .}]}' ;;
+    split*) n=$(( $(cat "$d/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$d/n"
+        echo "r$n" >> "$d/blocks-$3"; echo "{\"block_ids\":[\"r$n\"]}" ;;
+esac
+EOF
+chmod +x "$rd/bin/rex"
+printf '%s' "$tmp/repo" > "$rd/cwd-s1"
+git -C "$tmp/repo" checkout -q abc-1-fix
+# HERDR_BIN_PATH points nowhere: none of this may need herdr.
+mux_env=(env -u HERDR_PANE_ID -u REX_BLOCK TASK_MUX=rex REX_SESSION=s1 PATH="$rd/bin:$PATH" REX_LOG="$tmp/rexmux.log" FAKE_REX_DIR="$rd" HERDR_BIN_PATH=/nonexistent)
+rm -rf "$XDG_CACHE_HOME/herdr-task/reviews"
+: > "$tmp/rexmux.log"
+"${mux_env[@]}" bash "$task" review --pane s1-b >/dev/null 2>&1
+check "rex review: exit" 0 $?
+check "rex review: Claude reviewer right of the task pane, with the prompt" 1 \
+    "$(grep -c "^split -s s1 -b s1-b --split=right --focus=false -c [^ ]*/repo --label claude review --json -- claude Review branch abc-1-fix" "$tmp/rexmux.log")"
+check "rex review: codex-review below Claude" 1 \
+    "$(grep -c "^split -s s1 -b r1 --split=below --focus=false -c [^ ]*/repo --label codex review --json -- zsh -lc ~/.codex-review/codex-review --wait --base origin/main --scope branch; exec zsh" "$tmp/rexmux.log")"
+out=$("${mux_env[@]}" bash "$task" review --pane s1-b 2>&1)
+check "rex review: a second one does not stack" "1|2" "$(grep -c 'still open' <<<"$out")|$(grep -c '^split' "$tmp/rexmux.log")"
+printf 'r1\ns1-b\n' > "$rd/agents"
+: > "$tmp/rexmux.log"
+"${mux_env[@]}" bash "$task" ship --pane r2 >/dev/null 2>&1
+check "rex ship: prompts the task's agent, never the reviewer" 1 "$(grep -c '^send --submit -s s1 -b s1-b Ship this task now' "$tmp/rexmux.log")"
+: > "$tmp/rexmux.log"
+mkdir -p "$HOME/rexbin" && ln -sf "$root/task/bin/rex-task" "$HOME/rexbin/rex-task"
+out=$(env -u REX_BLOCK PATH="$rd/bin:$PATH" REX_LOG="$tmp/rexmux.log" FAKE_REX_DIR="$rd" "$HOME/rexbin/rex-task" ship s1 s1-b 2>&1)
+check "rex-task ship: runs herdr-task's ship in Rex" "1|rex-task: asked the task agent to ship abc-1-fix" \
+    "$(grep -c '^send --submit -s s1 -b s1-b Ship' "$tmp/rexmux.log")|$out"
+
+# prune: a session working in a worktree is its open workspace, and is closed with it.
+printf '%s' "$tmp/wt" > "$rd/cwd-s2"
+(
+    mux=rex rex_bin="$rd/bin/rex"; export REX_LOG="$tmp/rexmux.log" FAKE_REX_DIR="$rd"
+    check "rex worktrees: the main checkout is not linked" false "$(mux_worktrees "$tmp/repo" | jq '.result.worktrees[0].is_linked_worktree')"
+    check "rex worktrees: a session in a worktree is its workspace" "abc-2-login s2" \
+        "$(mux_worktrees "$tmp/repo" | jq -r '.result.worktrees[] | select(.path | endswith("/wt")) | "\(.branch) \(.open_workspace_id)"')"
+    : > "$tmp/rexmux.log"
+    REX_SESSION=s2 mux_close_worktree s2 "$tmp/wt"
+    check "rex prune: the calling session closes last" "0|s2" "$(grep -c '^kill' "$tmp/rexmux.log")|$mux_close_last"
+    REX_SESSION=s9 mux_close_worktree s2 "$tmp/wt"
+    check "rex prune: closes the sessions in the worktree" 1 "$(grep -c '^kill s2$' "$tmp/rexmux.log")"
+)
+rm -f "$rd/cwd-s2"
+rm -rf "$XDG_CACHE_HOME/herdr-task/reviews"
+
 # --- tidy_caches: old PR answers and leftovers go, fresh ones stay ---
 mkdir -p "$pr_cache_dir" "$review_state_dir"
 touch "$pr_cache_dir/fresh.json"

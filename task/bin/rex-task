@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Task workflow for Rex, the Rex counterpart of herdr-task. Same tickets, branches and
-# worktrees (the ticket is saved on the branch as git config branch.<b>.linear-*), so a
-# task started from either tool opens in the other.
+# Task workflow for Rex, the Rex counterpart of herdr-task. The work is herdr-task's: prepare
+# makes the worktree and saves the ticket on its branch, links, projects and parse answer the
+# prompts, and review, ship and prune run with TASK_MUX=rex (task/lib/mux.sh drives Rex). This
+# script keeps what only Rex has: sessions, its prompts and popups, and agent cycling. A task
+# started from either tool opens in the other.
 #
 #   rex-task                      interactive (ctrl+b>t): a Linear link or id, a branch name,
 #                                 or free text; suggested from the clipboard. Creates (or
@@ -38,7 +40,7 @@
 #   rex-task links [DIR]          the links open offers, as "label<TAB>url" lines
 #   rex-task project --list       the directories project offers
 #
-# REX_TASK_WORKTREES is where worktrees go (default ~/.herdr/worktrees, Herdr's directory).
+# HERDR_TASK_WORKTREES is where worktrees go (default ~/.herdr/worktrees, Herdr's directory).
 # Switching the app to the new session needs Settings > Server > Client Info > Remote Control;
 # without it the session is created and ctrl+b>w lists it.
 
@@ -60,43 +62,12 @@ mac_rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versio
 if [[ -z "${FZF_DEFAULT_OPTS_FILE:-}" && -f "$HOME/.config/fzf/fzfrc" ]]; then
     export FZF_DEFAULT_OPTS_FILE="$HOME/.config/fzf/fzfrc"
 fi
-worktrees_dir="${REX_TASK_WORKTREES:-$HOME/.herdr/worktrees}"
-cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-task"   # shared with herdr-task
 default_agent="${HERDR_TASK_AGENT:-claude}"
+herdr_task_bin="$(dirname "$(readlink -f "$0")")/herdr-task"
 linear_glyph=$(printf '\356\206\260')  # U+E1B0, Linear logo from herdr/fonts/HerdrTaskIcons
 
 # OSC 8 hyperlink, clickable in Rex, Ghostty and Herdr.
 hyperlink() { printf '\033]8;;%s\033\\%s\033]8;;\033\\' "$1" "$2"; }
-
-slugify() {
-    printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-60
-}
-
-# Sets ticket_id, ticket_url, ticket_slug and branch from a link, an id, or a branch name.
-parse_ticket() {
-    local ref=$1
-    ticket_id="" ticket_url="" ticket_slug=""
-    if [[ "$ref" =~ ^https?://[^/]*linear\.app/[^/]+/issue/([A-Za-z][A-Za-z0-9]*-[0-9]+)(/([^/?#]*))? ]]; then
-        ticket_id=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
-        ticket_slug=${BASH_REMATCH[3]:-}
-        ticket_url=${ref%%[?#]*}
-    elif [[ "$ref" =~ ^([A-Za-z][A-Za-z0-9]*-[0-9]+)$ ]]; then
-        ticket_id=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
-        local org
-        org=$(cat "$cache_dir/linear-org" 2>/dev/null || true)
-        [[ -z "$org" ]] || ticket_url="https://linear.app/$org/issue/$ticket_id"
-    fi
-    if [[ -n "$ticket_id" ]]; then
-        branch=$(slugify "$ticket_id")
-        [[ -n "$ticket_slug" ]] && branch="$branch-$(slugify "$ticket_slug")"
-        branch=${branch:0:60}
-    elif git check-ref-format --branch "$ref" >/dev/null 2>&1; then
-        branch=$ref
-    else
-        branch=$(slugify "$ref")
-    fi
-    [[ -n "$branch" ]] || die "could not derive a branch name from '$ref'"
-}
 
 # session_dir <session>: the working directory of the session's first pane.
 session_dir() {
@@ -152,20 +123,8 @@ open_session() {
     show_session "$session" "$label"
 }
 
-# HERDR_TASK_PROJECT_ROOTS: folders of repositories, or a repository itself (such as dotfiles).
-project_roots() {
-    [[ -n "${HERDR_TASK_PROJECT_ROOTS:-}" ]] || return 0
-    local -a roots
-    local r
-    IFS=: read -r -a roots <<<"$HERDR_TASK_PROJECT_ROOTS"
-    for r in "${roots[@]}"; do
-        if [[ -e "$r/.git" ]]; then printf '%s\n' "$r"
-        else find "$r" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null | sed 's#/\.git$##' | sort; fi
-    done
-}
-
 cmd_start() {
-    local ref="" project="" title="" agent="$default_agent" prompt="" kind=groom
+    local ref="" project="" title="" agent="$default_agent" prompt="" kind=groom prepared path label ticket_id ticket_url
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -p|--project) project=$2; shift 2 ;;
@@ -178,95 +137,17 @@ cmd_start() {
         esac
     done
     [[ -n "$ref" ]] || die "usage: rex-task start <ticket link | id | branch> [options]"
-    case "$kind" in groom|short|review) ;; *) die "unknown kind: $kind (groom, short or review)" ;; esac
     project=${project:-$(git rev-parse --show-toplevel 2>/dev/null || die "not inside a repository; pass --project")}
-    project=$(cd "$project" && pwd -P)
-
-    local ticket_id ticket_url ticket_slug branch label path
-    parse_ticket "$ref"
-    # Free text is a task: keep it as the title and first prompt, with the slug as the branch.
-    if [[ -z "$ticket_id" && -z "$title" ]] && ! git check-ref-format --branch "$ref" >/dev/null 2>&1; then
-        title=$ref
-    fi
-    if [[ -n "$ticket_id" ]]; then
-        label="$ticket_id ${title:-${ticket_slug//-/ }}"
-    else
-        label="${title:-$branch}"
-    fi
-    label=${label% }
-    label=${label:0:48}
-
-    # Reuse the branch's worktree if it has one (a bare id also matches id-slug branches).
-    path=$(git -C "$project" worktree list --porcelain | awk -v b="refs/heads/$branch" -v p="refs/heads/$branch-" -v bare="$([[ -n "$ticket_id" && -z "$ticket_slug" ]] && echo 1)" '
-        /^worktree / { wt = substr($0, 10) }
-        /^branch / { r = substr($0, 8); if (r == b || (bare && index(r, p) == 1)) { print wt; exit } }')
-    if [[ -z "$path" ]]; then
-        path="$worktrees_dir/$(basename "$project")/$branch"
-        mkdir -p "$(dirname "$path")"
-        git -C "$project" fetch -q origin 2>/dev/null || true
-        if git -C "$project" show-ref -q --verify "refs/heads/$branch"; then
-            git -C "$project" worktree add -q "$path" "$branch"
-        else
-            local base
-            base=$(git -C "$project" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo HEAD)
-            git -C "$project" worktree add -q -b "$branch" "$path" "$base"
-            git -C "$path" branch -q --unset-upstream 2>/dev/null || true
-        fi
-        # Gitignored env files the worktree needs that git does not carry over.
-        git -C "$project" ls-files --others --ignored --exclude-standard -- '.env' '.env.*' 'app/.env' 'app/.env.*' 2>/dev/null \
-            | while read -r f; do
-                [[ -f "$project/$f" && ! -e "$path/$f" ]] || continue
-                mkdir -p "$path/$(dirname "$f")" && cp "$project/$f" "$path/$f" && note "copied $f"
-            done
-        note "worktree $path"
-    else
-        note "branch $branch already has a worktree at $path, opening it"
-        # A bare id reopening an id-slug branch: name the session after the slug, as before.
-        local b_now
-        b_now=$(git -C "$path" symbolic-ref --short -q HEAD || true)
-        if [[ -n "$ticket_id" && -z "$title" && -z "$ticket_slug" && "$b_now" == "$branch"-* ]]; then
-            title=$(git -C "$project" config --get "branch.$b_now.linear-title" 2>/dev/null || true)
-            local rest=${b_now#"$branch"-}
-            label="$ticket_id ${title:-${rest//-/ }}"
-            label=${label:0:48}
-        fi
-    fi
-
-    if [[ -n "$ticket_id" ]]; then
-        local b
-        b=$(git -C "$path" symbolic-ref --short -q HEAD || printf '%s' "$branch")
-        git -C "$project" config "branch.$b.linear-id" "$ticket_id"
-        # Keep a saved link (it carries the slug) over one rebuilt from a bare id.
-        if [[ -n "$ticket_slug" ]] || ! git -C "$project" config --get "branch.$b.linear-url" >/dev/null 2>&1; then
-            [[ -z "$ticket_url" ]] || git -C "$project" config "branch.$b.linear-url" "$ticket_url"
-        fi
-        ticket_url=$(git -C "$project" config --get "branch.$b.linear-url" 2>/dev/null || printf '%s' "$ticket_url")
-        [[ -z "$title" ]] || git -C "$project" config "branch.$b.linear-title" "$title"
-        mkdir -p "$cache_dir"
-        if [[ "$ticket_url" =~ ^https?://[^/]*linear\.app/([^/]+)/issue/ ]]; then
-            printf '%s\n' "${BASH_REMATCH[1]}" > "$cache_dir/linear-org"
-        fi
-        { [[ -f "$cache_dir/team-repos" ]] && awk -F'\t' -v t="${ticket_id%%-*}" '$1 != t' "$cache_dir/team-repos"
-          printf '%s\t%s\n' "${ticket_id%%-*}" "$project"; } > "$cache_dir/team-repos.tmp" && mv -f "$cache_dir/team-repos.tmp" "$cache_dir/team-repos"
-        printf '%s  %s\n' "$linear_glyph" "$(hyperlink "${ticket_url:-$ticket_id}" "$ticket_id")" >&2
-    fi
-
+    prepared=$(task_json prepare "$ref" --project "$project" --kind "$kind" --agent "$agent" ${title:+--title "$title"})
+    path=$(jq -r '.path' <<<"$prepared")
+    label=$(jq -r '.label' <<<"$prepared")
+    ticket_id=$(jq -r '.ticket_id' <<<"$prepared")
+    ticket_url=$(jq -r '.ticket_url' <<<"$prepared")
+    prompt=${prompt:-$(jq -r '.prompt' <<<"$prepared")}
+    note "worktree $path"
+    [[ -z "$ticket_id" ]] || printf '%s  %s\n' "$linear_glyph" "$(hyperlink "${ticket_url:-$ticket_id}" "$ticket_id")" >&2
     local command=""
-    if [[ "$agent" != none ]]; then
-        if [[ -z "$prompt" ]]; then
-            local what
-            if [[ -n "$ticket_id" ]]; then what=${ticket_url:-$ticket_id}; else what=${title:-$branch}; fi
-            case "$kind" in
-                groom) prompt="Work on $what. Groom it first (groom skill)." ;;
-                short) prompt="Work on $what. It is a small change: skip grooming, make it, then ship it." ;;
-                review) prompt="Review $what with the pr-review skill." ;;
-            esac
-            if [[ -n "$ticket_id" && -z "$title" ]]; then
-                prompt="$prompt After reading it, name this Rex session after it: rex session rename \"\$REX_SESSION\" \"$ticket_id <ticket title>\"."
-            fi
-        fi
-        command="$agent $(printf '%q' "$prompt")"
-    fi
+    [[ "$agent" == none ]] || command="$agent $(printf '%q' "$prompt")"
     open_session "$label" "$path" "$command" "$ticket_id"
 }
 
@@ -279,43 +160,16 @@ clipboard_ticket() {
     fi
 }
 
-# team_repo <ref>: the repository the ticket's team last started a task in.
-team_repo() {
-    local ticket_id ticket_url ticket_slug branch
-    parse_ticket "$1"
-    [[ -n "$ticket_id" && -f "$cache_dir/team-repos" ]] || return 0
-    awk -F'\t' -v t="${ticket_id%%-*}" '$1 == t { r = $2 } END { if (r != "") print r }' "$cache_dir/team-repos"
-}
-
-# jev_rank <ref>: reads repository paths on stdin and prints "path<TAB>probability" for the
-# ones TypeSafe's Jev thinks the task belongs in (5% or more, likeliest first). Silent without
-# TYPESAFE_API_KEY, with REX_TASK_JEV=0, or when Jev doesn't answer within 3 seconds.
-jev_rank() {
-    [[ -n "${TYPESAFE_API_KEY:-}" && "${REX_TASK_JEV:-1}" != 0 ]] || return 0
-    command -v curl >/dev/null 2>&1 || return 0
-    local body
-    body=$(jq -R -s --arg task "${1:0:500}" '
-        split("\n") | map(select(. != "")) as $paths
-        | { model: "jev-latest",
-            state: { task: $task },
-            questions: { project: {
-                type: "choice",
-                instructions: "The task is a Linear ticket link, a branch name or a short description. Which repository is it most likely to be done in?",
-                criteria: ($paths | map({ key: ., value: "Repository \(split("/")[-1]) in \(split("/")[-2])" }) | from_entries) } } }')
-    curl -fsS -m 3 "${TYPESAFE_BASE_URL:-https://api.typesafe.ai}/v1/systemone" \
-        -H 'content-type: application/json' -H "authorization: Bearer $TYPESAFE_API_KEY" -d "$body" 2>/dev/null \
-        | jq -r '.answers.project.probabilities // {} | to_entries | map(select(.value >= 0.05))
-                 | sort_by(-.value)[] | "\(.key)\t\(.value)"' 2>/dev/null || true
-}
-
 # cmd_projects [REF]: repositories to start REF in, as "path" or "path<TAB>Jev's probability":
-# Jev's picks for REF, then the ticket team's last repository, then the current directory's main
-# checkout (a task worktree counts as its repository), then every one under the roots.
+# Jev's picks for REF, then the ticket team's last repository, then the current one (a task
+# worktree counts as its repository), then every one under the roots (herdr-task parse).
 cmd_projects() {
-    local here list
-    here=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's#/\.git$##' || true)
-    list=$( { [[ -z "${1:-}" ]] || team_repo "$1"; [[ -z "$here" ]] || printf '%s\n' "$here"; project_roots; } | awk 'NF && !seen[$0]++')
-    { [[ -z "${1:-}" ]] || jev_rank "$1" <<<"$list"; printf '%s\n' "$list"; } | awk -F'\t' 'NF && !seen[$1]++'
+    if [[ -n "${1:-}" ]]; then
+        herdr_task parse "$1" --cwd "$PWD" --jev 2>/dev/null \
+            | jq -r '.chances as $c | .projects[] | if $c[.] then "\(.)\t\($c[.])" else . end'
+    else
+        herdr_task projects --cwd "$PWD" 2>/dev/null | jq -r '.projects[]'
+    fi
 }
 
 cmd_interactive() {
@@ -337,41 +191,9 @@ cmd_interactive() {
 
 # cmd_links [DIR]: "label<TAB>url" for the ticket, PR, changed files, checks and branch.
 cmd_links() {
-    local dir=${1:-$PWD} branch slug base pr_json="" id url title
+    local dir=${1:-$PWD}
     git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || die "$dir is not a git checkout"
-    branch=$(git -C "$dir" symbolic-ref --short -q HEAD || true)
-    slug=$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#\.git$##' | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' || true)
-    base=$(git -C "$dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
-    [[ "$branch" != "${base:-main}" ]] || branch=""
-    if [[ -n "$branch" ]] && command -v gh >/dev/null 2>&1; then
-        pr_json=$(cd "$dir" && gh pr view --json number,url,title,statusCheckRollup 2>/dev/null) || pr_json=""
-    fi
-    id=$(git -C "$dir" config --get "branch.$branch.linear-id" 2>/dev/null || true)
-    url=$(git -C "$dir" config --get "branch.$branch.linear-url" 2>/dev/null || true)
-    title=$(git -C "$dir" config --get "branch.$branch.linear-title" 2>/dev/null || true)
-    if [[ -z "$id" && "${branch##*/}" =~ ^([A-Za-z][A-Za-z0-9]*)-([0-9]+)(-|$) ]]; then
-        local org
-        org=$(cat "$cache_dir/linear-org" 2>/dev/null || true)
-        id="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')-${BASH_REMATCH[2]}"
-        [[ -z "$org" ]] || url="https://linear.app/$org/issue/$id"
-    fi
-
-    {
-        [[ -z "$url" ]] || printf '%s  %s  %s\t%s\n' "$linear_glyph" "$id" "$title" "$url"
-        if [[ -n "$pr_json" ]]; then
-            jq -r '.url as $u
-                | "PR  #\(.number)  \(.title)\t\($u)",
-                  "    changed files\t\($u)/files",
-                  "    checks\t\($u)/checks",
-                  (.statusCheckRollup[]?
-                    | select((if (.conclusion // "") != "" then .conclusion else (.state // "") end | ascii_upcase) as $c
-                        | ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"] | index($c))
-                    | "    failing: \(.name // .context)\t\(.detailsUrl // .targetUrl // "")")' <<<"$pr_json"
-        elif [[ -n "$slug" && -n "$branch" ]]; then
-            printf 'compare %s\thttps://github.com/%s/compare/%s...%s\n' "$branch" "$slug" "${base:-main}" "$branch"
-        fi
-        [[ -z "$slug" || -z "$branch" ]] || printf 'branch %s\thttps://github.com/%s/tree/%s\n' "$branch" "$slug" "$branch"
-    } | awk -F'\t' 'NF == 2 && $2 != "" && !seen[$2]++'
+    herdr_task links --cwd "$dir" --no-status --fzf
 }
 
 cmd_open() {
@@ -429,9 +251,11 @@ notice() {
     esac
 }
 
-# herdr-task with the private shell config (HERDR_TASK_PROJECT_ROOTS), as the popups run it.
+# herdr_task <args>: herdr-task driving Rex, with the private shell config
+# (HERDR_TASK_PROJECT_ROOTS) as the popups load it.
 herdr_task() {
-    zsh -c 'source ~/.secrets.zshrc 2>/dev/null; exec ~/bin/herdr-task "$@"' herdr-task "$@"
+    TASK_MUX=rex PATH="$(dirname "$rex_bin"):$PATH" \
+        zsh -c 'source ~/.secrets.zshrc 2>/dev/null; exec "$0" "$@"' "$herdr_task_bin" "$@"
 }
 # task_json <args>: herdr-task's stdout; on failure die with its last stderr line.
 task_json() {
@@ -446,10 +270,15 @@ task_json() {
     rm -f "$err"
     die "${why:-herdr-task $1 failed}"
 }
-
-# block_cwd <session> <block>: the block's foreground working directory.
-block_cwd() {
-    "$rex_bin" block call -s "$1" -b "$2" process 2>/dev/null | jq -r '.foreground.cwd // .child.cwd // empty'
+# task_say <args>: run herdr-task for its last message (what it did), dying with it on failure.
+task_say() {
+    local err rc=0 last
+    err=$(mktemp)
+    herdr_task "$@" >/dev/null 2>"$err" || rc=$?
+    last=$(tail -n1 "$err" | sed 's/^herdr-task: //')
+    rm -f "$err"
+    [[ $rc -eq 0 ]] || die "${last:-herdr-task $1 failed}"
+    printf '%s\n' "$last"
 }
 
 # is_agent <session> <block>: the block's foreground process is Claude or Codex.
@@ -471,59 +300,20 @@ focused_block() {
 }
 
 cmd_review() {
-    local session=${1:-} block=${2:-} cwd plan repo prompt codex created second
+    local session=${1:-} block=${2:-}
     [[ -n "$session" && -n "$block" ]] || die "usage: rex-task review SESSION BLOCK"
     error_mode="layer" error_session=$session
-    cwd=$(block_cwd "$session" "$block")
-    [[ -n "$cwd" ]] || die "no working directory for the focused pane"
-    if grep -qx reviewer <<<"$(terminal_blocks "$session" | cut -f2)"; then
-        die "reviewers for this session are still open; close them (ctrl+b>x) for a fresh review"
-    fi
-    plan=$(task_json review-plan --cwd "$cwd")
-    repo=$(jq -r '.repo' <<<"$plan")
-    prompt=$(jq -r '.prompt' <<<"$plan")
-    codex=$(jq -r '.codex // empty' <<<"$plan")
-    "$rex_bin" block ls -s "$session" --json 2>/dev/null | jq -e --arg b "$block" 'any(.blocks[]; .block_id == $b)' >/dev/null \
-        || die "the task's pane closed before the reviewers could open"
-    created=$("$rex_bin" split -s "$session" -b "$block" --split=right --focus=false -c "$repo" --label reviewer --json -- claude "$prompt") \
-        || die "could not open the Claude reviewer"
-    second=$(jq -r '.block_ids[0] // empty' <<<"$created")
-    [[ -n "$second" ]] || die "split did not report the new block"
-    if [[ -n "$codex" ]]; then
-        "$rex_bin" split -s "$session" -b "$second" --split=below --focus=false -c "$repo" --label reviewer -- zsh -lc "$codex; exec zsh" >/dev/null
-    else
-        "$rex_bin" split -s "$session" -b "$second" --split=below --focus=false -c "$repo" --label reviewer -- codex "$prompt" >/dev/null
-    fi || die "could not open the Codex reviewer"
-    "$rex_bin" focus -s "$session" "$block" >/dev/null 2>&1 || true
-    note "reviewing $(jq -r '.branch' <<<"$plan") against $(jq -r '.base' <<<"$plan")"
+    note "$(REX_SESSION=$session task_say review --pane "$block")"
 }
 
 cmd_ship() {
-    local session=${1:-} block=${2:-} agent="" id label cwd out prompt
+    local session=${1:-} block=${2:-} said
     [[ -n "$session" && -n "$block" ]] || die "usage: rex-task ship SESSION BLOCK"
     error_mode="layer" error_session=$session
-    if is_agent "$session" "$block"; then
-        agent=$block
-    else
-        while IFS=$'\t' read -r id label; do
-            [[ -n "$id" && "$label" != reviewer ]] || continue
-            if is_agent "$session" "$id"; then agent=$id; break; fi
-        done < <(terminal_blocks "$session")
-    fi
-    if [[ -n "$agent" ]]; then
-        prompt=$(task_json ship-prompt)
-        "$rex_bin" send -s "$session" -b "$agent" "$prompt" >/dev/null || die "could not send to the agent"
-        "$rex_bin" send-key -s "$session" -b "$agent" enter >/dev/null || die "could not press enter in the agent"
-        note "asked the agent to ship"
-        return 0
-    fi
-    cwd=$(block_cwd "$session" "$block")
-    [[ -n "$cwd" ]] || die "no agent and no working directory to ship"
-    out=$(task_json ship-direct --cwd "$cwd")
-    note "shipped $(jq -r '.branch' <<<"$out")"
-    # No terminal to print to when run from the config: show the PR link in a floating pane.
-    error_mode="layer"
-    notice "Shipped $(jq -r '.branch' <<<"$out"): $(jq -r '.pr // "pushed"' <<<"$out")"
+    said=$(REX_SESSION=$session task_say ship --pane "$block")
+    note "$said"
+    # Shipped without an agent: no terminal to print to, so show the PR link in a floating pane.
+    [[ "$said" == asked* ]] || notice "$said"
 }
 
 # ---- prs ----
@@ -556,41 +346,19 @@ repo_slug() {
     git -C "${1:-.}" remote get-url origin 2>/dev/null | sed -E 's#\.git$##' | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' || true
 }
 
-# local_repo <owner/name>: the checkout among the project roots whose origin is that repo.
-local_repo() {
-    local want name p projects
-    want=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
-    name=${want##*/}
-    projects=$(task_json projects | jq -r '.projects[]')
-    while IFS= read -r p; do
-        [[ -n "$p" ]] || continue
-        [[ $(basename "$p" | tr '[:upper:]' '[:lower:]') == "$name" ]] || continue
-        if [[ $(repo_slug "$p" | tr '[:upper:]' '[:lower:]') == "$want" ]]; then
-            printf '%s\n' "$p"
-            return 0
-        fi
-    done <<<"$projects"
-    return 1
-}
-
+# pr_worktree <url>: the PR's branch as a worktree session (a fork's fetched as pr-<n>), in the
+# checkout of its repository under the project roots.
 pr_worktree() {
-    local repo=$1 number=$2 branch=$3 fork=$4 title=$5 checkout prepared path
-    checkout=$(local_repo "$repo") || die "no checkout of $repo under the project roots"
-    if [[ "$fork" == true ]]; then
-        # A fork's branch is not on origin. Once fetched, pr-<n> is kept as it is (it may be
-        # checked out or hold review commits): prepare reopens it.
-        branch="pr-$number"
-        if ! git -C "$checkout" show-ref -q --verify "refs/heads/$branch"; then
-            git -C "$checkout" fetch -q origin "pull/$number/head:$branch" || die "git fetch pull/$number/head failed"
-        fi
-    fi
-    prepared=$(task_json prepare "$branch" --project "$checkout" --title "$title" --agent none)
-    path=$(jq -r '.path' <<<"$prepared")
-    open_session "$(printf '#%s %s' "$number" "$title" | cut -c1-48)" "$path"
+    local parsed clone prepared
+    parsed=$(task_json parse "$1")
+    clone=$(jq -r '.clone' <<<"$parsed")
+    [[ -z "$clone" ]] || die "no checkout of $clone under the project roots"
+    prepared=$(task_json prepare "$1" --project "$(jq -r '.projects[0]' <<<"$parsed")" --agent none)
+    open_session "$(jq -r '.label' <<<"$prepared")" "$(jq -r '.path' <<<"$prepared")"
 }
 
 cmd_prs() {
-    local dir=${1:-$PWD} slug self selection key row url repo number branch fork title dependency
+    local dir=${1:-$PWD} slug self selection key row url dependency
     error_mode="tty"
     for dependency in gh fzf; do command -v "$dependency" >/dev/null 2>&1 || die "$dependency is required"; done
     slug=$(repo_slug "$dir")
@@ -603,10 +371,10 @@ cmd_prs() {
     key=$(sed -n 1p <<<"$selection")
     row=$(sed -n 2p <<<"$selection")
     [[ -n "$row" ]] || exit 0
-    IFS=$'\t' read -r _ url repo number branch fork title <<<"$row"
+    IFS=$'\t' read -r _ url _ <<<"$row"
     case "$key" in
         ctrl-y) printf '%s' "$url" | pbcopy; note "copied $url"; sleep 1 ;;
-        ctrl-w) pr_worktree "$repo" "$number" "$branch" "$fork" "$title" ;;
+        ctrl-w) pr_worktree "$url" ;;
         *) open "$url" ;;
     esac
 }
@@ -614,59 +382,11 @@ cmd_prs() {
 # ---- prune ----
 
 cmd_prune() {
-    local dir=${1:-$PWD} plan repo count answer check result id d killed=0 own="" path removed_json='[]' kept_json
-    local -a paths=() removable=() real_removable=()
-    local tilde='~'
+    local dir=${1:-$PWD}
     error_mode="tty"
-    plan=$(task_json prunable --cwd "$dir")
-    repo=$(jq -r '.repo' <<<"$plan")
-    count=$(jq '[.worktrees[] | select(.remove)] | length' <<<"$plan")
-    printf 'Worktrees of %s\n\n' "${repo/#"$HOME"/$tilde}"
-    jq -r '.worktrees[] | "\(if .remove then "remove" else "keep  " end)  \(.branch // "(detached)")  \(.verdict)\n        \(.path)"' <<<"$plan"
-    if [[ "$count" -eq 0 ]]; then
-        printf '\nNothing to remove. Press a key to close '
-        read -r -n1 -s _ </dev/tty || true
-        return 0
-    fi
-    printf '\nRemove %s worktree(s)? Branches are kept. [y/N] ' "$count"
-    read -r answer </dev/tty || answer=""
-    [[ "$answer" == [yY] ]] || { note "aborted"; sleep 1; return 0; }
-    while IFS= read -r path; do paths+=("$path"); done < <(jq -r '.worktrees[] | select(.remove) | .path' <<<"$plan")
-    # Check first, so a worktree that is kept never loses its session.
-    check=$(task_json prune-remove --cwd "$repo" --check "${paths[@]}")
-    kept_json=$(jq -c '.kept // []' <<<"$check")
-    while IFS= read -r path; do
-        [[ -n "$path" ]] || continue
-        removable+=("$path")
-        real_removable+=("$(cd "$path" 2>/dev/null && pwd -P || printf '%s' "$path")")
-    done < <(jq -r '.removable[]?' <<<"$check")
-    if [[ ${#removable[@]} -gt 0 ]]; then
-        # A session working in a removable worktree would come back: kill those, this one last.
-        while read -r id; do
-            [[ -n "$id" ]] || continue
-            d=$(session_dir "$id")
-            d=$(cd "$d" 2>/dev/null && pwd -P || printf '%s' "$d")
-            for path in "${real_removable[@]}"; do
-                if [[ "$d" == "$path" || "$d" == "$path"/* ]]; then
-                    if [[ "$id" == "${REX_SESSION:-}" ]]; then
-                        own=$id
-                    elif "$rex_bin" kill "$id" >/dev/null 2>&1; then
-                        killed=$((killed + 1))
-                    fi
-                    break
-                fi
-            done
-        done < <("$rex_bin" ls --json | jq -r '.sessions[].session_id')
-        result=$(task_json prune-remove --cwd "$repo" "${removable[@]}")
-        removed_json=$(jq -c '.removed // []' <<<"$result")
-        kept_json=$(jq -c --argjson k "$kept_json" '$k + (.kept // [])' <<<"$result")
-    fi
-    printf '\nRemoved %s worktree(s), closed %s session(s)\n' "$(jq 'length' <<<"$removed_json")" "$((killed + (${#own} > 0 ? 1 : 0)))"
-    jq -r '.[] | "  removed \(.)"' <<<"$removed_json"
-    jq -r '.[] | "  kept \(.path): \(.why)"' <<<"$kept_json"
+    herdr_task prune "$dir" || true
     printf '\nPress a key to close '
     read -r -n1 -s _ </dev/tty || true
-    [[ -z "$own" ]] || "$rex_bin" kill "$own" >/dev/null 2>&1 || true
 }
 
 # ---- agent ----

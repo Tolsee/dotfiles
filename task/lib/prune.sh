@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
-# herdr-task: Pruning merged task worktrees.
+# herdr-task: Pruning merged task worktrees, in the Herdr TUI or Rex (mux.sh).
 # Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # tsv_field <tsv> <key> <n>: field n of the first line whose first field equals key, literally.
@@ -59,10 +59,10 @@ cmd_prune() {
     local -a remove_paths remove_workspaces remove_branches
     project=${1:-$(pick_project)} || exit 0
     project=$(cd "$project" && pwd -P)
-    server_running || die "herdr server is not running; start herdr first"
+    mux_ready
     tidy_caches
 
-    worktrees=$("$herdr_bin" worktree list --cwd "$project")
+    worktrees=$(mux_worktrees "$project")
     repo_root=$(jq -r '.result.source.repo_root' <<<"$worktrees")
     git -C "$repo_root" fetch --prune --quiet origin || note "fetch failed, using local refs"
     default_branch=$(default_branch_of "$repo_root")
@@ -107,19 +107,21 @@ cmd_prune() {
             fi
         fi
         if [[ -n "${remove_workspaces[$i]}" ]]; then
-            if "$herdr_bin" worktree remove --workspace "${remove_workspaces[$i]}" >/dev/null; then
-                note "removed ${remove_paths[$i]} (workspace ${remove_workspaces[$i]})"
-            else
-                note "herdr could not remove ${remove_paths[$i]}; close its workspace and retry"
+            if ! mux_close_worktree "${remove_workspaces[$i]}" "${remove_paths[$i]}"; then
+                note "could not close the workspace of ${remove_paths[$i]}; close it and retry"
                 continue
             fi
-        elif [[ -d "${remove_paths[$i]}" ]]; then
-            git -C "$repo_root" worktree remove "${remove_paths[$i]}" && note "removed ${remove_paths[$i]}" || continue
+            note "closed workspace ${remove_workspaces[$i]}"
         fi
+        if [[ -d "${remove_paths[$i]}" ]]; then
+            git -C "$repo_root" worktree remove "${remove_paths[$i]}" || continue
+        fi
+        note "removed ${remove_paths[$i]}"
         rm -f "$(pr_cache_file "${remove_paths[$i]}" "${remove_branches[$i]}")"
     done
     git -C "$repo_root" worktree prune
     note "done"
+    mux_finish
 }
 
 # prune-worktree <path>: the worktree-cleanup plugin's entry point when a workspace closes.

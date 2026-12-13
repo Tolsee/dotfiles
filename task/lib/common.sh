@@ -77,6 +77,8 @@ herdr_app_bin="${HERDR_APP_BIN:-herdr-app}"
 case "${1:-}" in
     projects | parse | prepare | clone | links | pr | stream | streams | doing | related | children | end-child | report | result | child | self | turn) ;;
     start) [[ -n "$herdr_bin" || ( -n "${HC_TERMINAL_ID:-}" && -z "${HERDR_ENV:-}" ) ]] || die "herdr is required" ;;
+    # Rex's prefix+y, u and alt+t (task/bin/rex-task) drive Rex instead (task/lib/mux.sh).
+    review | ship | prune) [[ -n "$herdr_bin" || "${TASK_MUX:-}" == rex ]] || die "herdr is required" ;;
     *) [[ -n "$herdr_bin" ]] || die "herdr is required" ;;
 esac
 
@@ -92,10 +94,24 @@ current_repo() {
     git rev-parse --show-toplevel 2>/dev/null || die "not inside a repository; pass --project"
 }
 
+# root_repos: the repositories under the project roots, and each root that is one itself
+# (such as ~/dev/dotfiles).
+root_repos() {
+    local -a roots=()
+    local r
+    [[ -n "$project_roots" ]] || return 0
+    IFS=: read -r -a roots <<<"$project_roots"
+    for r in "${roots[@]}"; do
+        if [[ -e "$r/.git" ]]; then printf '%s\n' "$r"
+        else { find "$r" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null || true; } | sed 's#/\.git$##' | sort; fi
+    done
+    return 0
+}
+
 # pick_project [preferred...]: fzf over the repositories under the project roots, with the
 # preferred repositories listed first (the top entry is fzf's default).
 pick_project() {
-    local roots selected preferred
+    local selected preferred
     preferred=$(printf '%s\n' "$@" | grep -v '^$' | awk '!seen[$0]++')
     if [[ -z "$project_roots" ]]; then
         # No picker without roots: take the best guess, else the current repository.
@@ -103,8 +119,7 @@ pick_project() {
         return
     fi
     command -v fzf >/dev/null 2>&1 || die "fzf is required for the project picker"
-    IFS=: read -r -a roots <<<"$project_roots"
-    selected=$( { printf '%s\n' "$preferred"; find "${roots[@]}" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null | sed 's#/\.git$##' | sort; } \
+    selected=$( { printf '%s\n' "$preferred"; root_repos; } \
         | grep -v '^$' | awk '!seen[$0]++' | fzf --prompt='Project > ') || return 1
     printf '%s\n' "$selected"
 }
