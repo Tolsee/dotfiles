@@ -2,7 +2,7 @@
 name: project-checkin
 description: "Generates a weekly project check-in document in Linear. Run via /project-checkin."
 disable-model-invocation: true
-allowed-tools: mcp__plugin_linear_linear__*, AskUserQuestion
+allowed-tools: mcp__linear__*, AskUserQuestion
 ---
 
 # Weekly Project Check-in Generator

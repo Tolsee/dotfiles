@@ -4,7 +4,7 @@
 
 Main session only; a subagent ignores this section, does its own task and reports. This is automatic: it applies without `/delegate`.
 
-The main session keeps the decisions: diagnosis, the exact change, reading diffs, the one full test run, commit, Codex review, push, PR text. Every other kind of work goes to the cheapest row below. The jev-model-router mod sets each spawn's model from its agent type, so leave `model` unset unless a row says otherwise.
+The main session keeps the decisions: diagnosis, the exact change, reading diffs, the one full test run, commit, Codex review, push, PR text. Delegate when it pays (output that would flood your context, independent pieces worth running in parallel, a large decided change), and then to the cheapest row below. The jev-model-router mod sets each spawn's model from its agent type, so leave `model` unset unless a row says otherwise.
 
 | Work | Agent | Model |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ The main session keeps the decisions: diagnosis, the exact change, reading diffs
 | Delegated work that fits no row | `general-purpose` | Jev picks haiku or sonnet |
 | Waiting on CI, a deploy, a merge or a metric | background Bash watcher printing one line when it flips | no agent |
 
-- Do it directly instead when it is one known file or one command, or an edit of about 15 lines or less in files already read and fully decided.
+- Work directly when the delegation would cost more than the work: a known file or command, a few targeted searches, or an edit in files already read.
 - Opus for a subagent only when the task needs it: start the description with `[opus]`.
 - A brief states the exact question or change, the answer shape with a length cap, and a stop condition. Long diagnosis goes in the task list, not the brief.
 - One agent per question, one implementer per file (group every change a file needs into one dispatch). Never re-dispatch a failed or empty agent: do that lookup yourself.
@@ -47,7 +47,7 @@ CodeGraph builds a semantic knowledge graph of codebases for faster, smarter cod
 
 ### If `.codegraph/` exists in the project
 
-**NEVER call `codegraph_explore` or `codegraph_context` directly in the main session.** These tools return large amounts of source code that fills up main session context. Instead, ALWAYS spawn an Explore agent for any exploration question (e.g., "how does X work?", "explain the Y system", "where is Z implemented?").
+`codegraph_explore` and `codegraph_context` return large amounts of source code, so for broad exploration ("how does X work?", "explain the Y system") prefer an Explore agent over calling them in the main session.
 
 **When spawning Explore agents**, include this instruction in the prompt:
 

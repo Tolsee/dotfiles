@@ -556,9 +556,12 @@ check "streams: a missing folder is gone" "|true" "$(dget "$ptmp/no-such-folder"
 (cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null) > "$tmp/hook-out" 2>&1
 check "doing hook: silent without herdr-task" "" "$(cat "$tmp/hook-out")"
 mkdir -p "$tmp/hookhome/bin"; printf '#!/bin/sh\n' > "$tmp/hookhome/bin/herdr-task"; chmod +x "$tmp/hookhome/bin/herdr-task"
-git -C "$sa" config branch.stream-a.herdr-doing "Fix it"
-check "doing hook: asks with the current line" 'Herdr sidebar line for this task: "Fix it".' \
+git -C "$sa" config --unset branch.stream-a.herdr-doing 2>/dev/null || true
+check "doing hook: asks while the line is unset" 'This task has no Herdr sidebar line yet.' \
     "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null | cut -d" " -f1-8)"
+git -C "$sa" config branch.stream-a.herdr-doing "Fix it"
+check "doing hook: silent once the line is set" "" \
+    "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null)"
 check "doing hook: silent outside Herdr" "" \
     "$(cd "$sa" && env -u HERDR_ENV -u HC_TERMINAL_ID HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null)"
 # --- related: where a task's Claude sessions worked, from their logs ---
