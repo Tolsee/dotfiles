@@ -8,6 +8,10 @@ Background agents use silent macOS banners with a two-second delay. macOS must
 allow notifications for terminal-notifier. Click a banner to return to the detected
 hosting terminal. Herdr owns notifications; keep additional agent sound hooks off.
 
+`bin/herdr-task` is the entry point (usage, dispatch); its commands live in `lib/task/`, one
+file per area (`common`, `ticket`, `repo`, `start`, `prune`, `children`, `links`, `tui`, `app`,
+`streams`), sourced in that order. `rex-task` reuses them by calling `herdr-task`.
+
 ## Task loop
 
 One task, one worktree workspace, one agent. `prefix` is Ctrl+B. The loop is shared with the app
