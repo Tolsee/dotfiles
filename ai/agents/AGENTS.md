@@ -17,7 +17,7 @@ Shared by all coding agents (Claude Code, Codex, Antigravity/Gemini). Source of 
 ## Delegation
 
 - Main session only. A subagent (anything spawned by the Agent tool or a workflow) reads, greps and fetches directly and never spawns another agent; it reports and stops.
-- In the main session, context gathering (docs, READMEs, plugin repos, repo sweeps, bulky fetches) and decided implementation go to haiku or sonnet subagents per the harness's routing table (Claude Code: Model routing in `~/.claude/CLAUDE.md`), without being asked. The main session keeps judgment. A lookup of one known file or one command, or a small decided edit, is done directly.
+- In the main session, delegate when it pays: bulky output that would flood your context (logs, long fetches, wide repo sweeps), independent pieces that can run in parallel, or a large decided change. Use the cheap models in the harness's routing table (Claude Code: Model routing in `~/.claude/CLAUDE.md`). Otherwise work directly; the main session keeps judgment either way.
 - Subagent briefs are bounded: the exact question, the shape and length cap of the answer, and a stop condition ("report what you found after N files" or "give up after two failed fetches"). One dispatch per question; a subagent that fails, stalls or comes back empty is not re-dispatched, the main session does that lookup itself. Haiku for mechanical sweeps only; anything needing judgment goes to sonnet.
 
 ## Code Changes
@@ -71,7 +71,7 @@ Shared by all coding agents (Claude Code, Codex, Antigravity/Gemini). Source of 
 - Ticket and PR labels in the sidebar come back by themselves after a Herdr restart (`herdr-task retag` runs at startup); if one is missing, run `herdr-task retag` rather than reporting metadata by hand.
 - Ask first before creating workspaces, tabs or worktrees outside `herdr-task start`, starting another agent, sending input to a pane you did not create, or closing anything. Herdr owns notifications: do not add bell, sound or notify hooks.
 - This table is checked against `herdr/.config/herdr/config.toml` by `herdr/check-keymap`: change both together.
-- In the Herdr desktop app (`HC_TERMINAL_ID` is set), you run in herdr-core, not the TUI: the `herdr` CLI, `herdr-task` and the table's "you run instead" commands do not apply there, except `herdr-task start`, which opens an app space there (see Git). Use `hc` (`hc --skill`) for terminals and agents, and `herdr-app --skill` for the window. Its keys are the same Ctrl+B keys (`herdr-app/keys.json`, checked by `herdr-app/check-keys`).
+- In the Herdr desktop app (`HC_TERMINAL_ID` is set), you run in herdr-core, not the TUI: the `herdr` CLI, `herdr-task` and the table's "you run instead" commands do not apply there, except `herdr-task start` (it opens an app space there, see Git) and the child-session commands `herdr-task report`, `children`, `result` and `end-child` (see Git). Use `hc` (`hc --skill`) for terminals and agents, and `herdr-app --skill` for the window. Its keys are the same Ctrl+B keys (`herdr-app/keys.json`, checked by `herdr-app/check-keys`).
 
 ## Git
 
