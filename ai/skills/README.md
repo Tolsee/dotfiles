@@ -63,7 +63,6 @@ These skills are installed directly from
 - `grill-me`
 - `grilling`
 - `wayfinder`
-- `domain-modeling`
 - `research`
 - `prototype`
 - `setup-matt-pocock-skills`
