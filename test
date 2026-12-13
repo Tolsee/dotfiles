@@ -42,7 +42,7 @@ shell_scripts() {
     done
 }
 # Pre-existing scripts with known sh-isms; checked for errors only until someone cleans them.
-legacy="bin/nimble binaries.sh"
+legacy="binaries.sh"
 
 check_lint() {
     command -v shellcheck >/dev/null || { skip lint "shellcheck not installed"; return 0; }
