@@ -14,7 +14,8 @@ skills go in the gitignored `ai/private/skills/`.
 ## Workflow
 
 [`docs/workflow.md`](docs/workflow.md) is the task loop shared by the Herdr TUI, the Herdr app
-and Rex: what each key does in which tool, and where a task's facts are stored.
+and Rex: what each key does in which tool, and where a task's facts are stored. Its commands,
+modules and Claude hooks live in [`task/`](task/README.md).
 
 ## Tests
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for bin/herdr-task and bin/herdr-status against a fake herdr and gh (no server needed).
-# Run: bash herdr/tests/herdr-task.test.sh
+# Tests for task/bin/herdr-task and task/bin/herdr-status against a fake herdr and gh (no server needed).
+# Run: bash task/tests/herdr-task.test.sh
 # Globals below come from the sourced herdr-task.
 # shellcheck disable=SC2154,SC2034
 set -uo pipefail
@@ -72,7 +72,7 @@ export FAKE_LOG="$tmp/herdr.log" FAKE_REPO="$tmp/repo" FAKE_COUNTER="$tmp/counte
 export HERDR_BIN_PATH="$tmp/bin/herdr" XDG_CACHE_HOME="$tmp/cache" HOME="$tmp/home"
 export HERDR_PANE_ID=w1:p1 HERDR_WORKSPACE_ID=w1
 unset HC_TERMINAL_ID   # run from the desktop app, start would take its app path
-task="$root/bin/herdr-task"
+task="$root/task/bin/herdr-task"
 
 cat > "$tmp/bin/record-open" <<'EOF'
 #!/bin/sh
@@ -186,7 +186,7 @@ check "open-file on a missing file" 1 "$(grep -c 'no such file' <<<"$out")"
 printf '#!/bin/sh\necho %s\n' "'{\"number\":7,\"url\":\"https://github.com/o/r/pull/7\",\"state\":\"OPEN\",\"isDraft\":true,\"reviewDecision\":\"APPROVED\",\"statusCheckRollup\":[{\"conclusion\":\"FAILURE\"}]}'" > "$tmp/home/gh"
 mkdir -p "$HOME/bin" && mv "$tmp/home/gh" "$HOME/bin/gh" && chmod +x "$HOME/bin/gh"
 expected="$(printf '\357\220\241') 1 blocked · $(printf '\357\223\235') #7 · $(printf '\357\222\236') approved · $(printf '\357\221\247') CI"
-check "status line (octicons)" "$expected" "$(bash "$root/bin/herdr-status")"
+check "status line (octicons)" "$expected" "$(bash "$root/task/bin/herdr-status")"
 
 # --- open: one picker for ticket, PR, files, checks, failing checks, branch ---
 cat > "$tmp/bin/gh" <<'EOF'
@@ -379,10 +379,10 @@ check "start: an already open workspace gets no second agent" "1|0" \
 # --- the Claude SessionStart hook labels the pane, ticket or not ---
 claude_glyph=$(printf '\356\262\202')
 : > "$FAKE_LOG"
-HERDR_ENV=1 HERDR_WORKSPACE_ID='' sh "$root/ai/claude/hooks/herdr-task-pane.sh" </dev/null
+HERDR_ENV=1 HERDR_WORKSPACE_ID='' sh "$root/task/hooks/herdr-task-pane.sh" </dev/null
 check "claude hook: the glyph outside a task" "pane report-metadata w1:p1 --source herdr-task --display-agent $claude_glyph claude" "$(cat "$FAKE_LOG")"
 : > "$FAKE_LOG"
-HERDR_ENV=1 HERDR_WORKSPACE_ID=w1 sh "$root/ai/claude/hooks/herdr-task-pane.sh" </dev/null
+HERDR_ENV=1 HERDR_WORKSPACE_ID=w1 sh "$root/task/hooks/herdr-task-pane.sh" </dev/null
 check "claude hook: the workspace's ticket tokens too" \
     "pane report-metadata w1:p1 --source herdr-task --display-agent $claude_glyph claude --token linear_id=ABC-1 --token linear_url=https://linear.app/x/issue/ABC-1/fix" \
     "$(grep '^pane' "$FAKE_LOG")"
@@ -553,17 +553,17 @@ check "doing: one line" "two lines|false" "$(dget "$sa")"
 check "doing: empty clears" "|false" "$(dget "$sa")"
 check "doing: no text fails" 1 "$("${app_env[@]}" bash "$task" doing --cwd "$sa" >/dev/null 2>&1; echo $?)"
 check "streams: a missing folder is gone" "|true" "$(dget "$ptmp/no-such-folder")"
-(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null) > "$tmp/hook-out" 2>&1
+(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/task/hooks/herdr-task-doing.sh" </dev/null) > "$tmp/hook-out" 2>&1
 check "doing hook: silent without herdr-task" "" "$(cat "$tmp/hook-out")"
 mkdir -p "$tmp/hookhome/bin"; printf '#!/bin/sh\n' > "$tmp/hookhome/bin/herdr-task"; chmod +x "$tmp/hookhome/bin/herdr-task"
 git -C "$sa" config --unset branch.stream-a.herdr-doing 2>/dev/null || true
 check "doing hook: asks while the line is unset" 'This task has no Herdr sidebar line yet.' \
-    "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null | cut -d" " -f1-8)"
+    "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/task/hooks/herdr-task-doing.sh" </dev/null | cut -d" " -f1-8)"
 git -C "$sa" config branch.stream-a.herdr-doing "Fix it"
 check "doing hook: silent once the line is set" "" \
-    "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null)"
+    "$(cd "$sa" && HERDR_ENV=1 HOME="$tmp/hookhome" sh "$root/task/hooks/herdr-task-doing.sh" </dev/null)"
 check "doing hook: silent outside Herdr" "" \
-    "$(cd "$sa" && env -u HERDR_ENV -u HC_TERMINAL_ID HOME="$tmp/hookhome" sh "$root/ai/claude/hooks/herdr-task-doing.sh" </dev/null)"
+    "$(cd "$sa" && env -u HERDR_ENV -u HC_TERMINAL_ID HOME="$tmp/hookhome" sh "$root/task/hooks/herdr-task-doing.sh" </dev/null)"
 # --- related: where a task's Claude sessions worked, from their logs ---
 cl="$ptmp/claude" agent_dir="$ptmp/appwt/repo/stream-b"
 logdir="$cl/projects/$(printf '%s' "$agent_dir" | sed 's/[^A-Za-z0-9]/-/g')"
@@ -714,7 +714,7 @@ stop_hook() { # stop_hook <phase_ms> [active] [env...]: the decision, or nothing
     local ms=$1 active=${2:-false}
     shift 2 2>/dev/null || shift $#
     printf '{"transcript_path":"%s","stop_hook_active":%s}' "$tmp/turn.jsonl" "$active" |
-        env FAKE_PHASE_MS="${ms:-0}" "${@:-HC_TERMINAL_ID=t9}" sh "$root/ai/claude/hooks/child-report-stop.sh" | jq -r '.decision // empty'
+        env FAKE_PHASE_MS="${ms:-0}" "${@:-HC_TERMINAL_ID=t9}" sh "$root/task/hooks/child-report-stop.sh" | jq -r '.decision // empty'
 }
 export FAKE_PARENT=t5
 check "child report hook: a report from an earlier turn does not count" block "$(stop_hook 1797141600000)"
@@ -722,7 +722,7 @@ check "child report hook: never reported" block "$(stop_hook "")"
 check "child report hook: a report this turn lets it stop" "" "$(stop_hook 1797145260000)"
 check "child report hook: asks only once" "" "$(stop_hook "" true)"
 check "child report hook: a Rex child is asked too" block "$(stop_hook "" false REX_BLOCK=block:k1)"
-check "child report hook: silent outside a terminal" "" "$(env -u HC_TERMINAL_ID -u REX_BLOCK sh -c 'printf "{\"transcript_path\":\"%s\"}" "$1" | sh "$2"' _ "$tmp/turn.jsonl" "$root/ai/claude/hooks/child-report-stop.sh")"
+check "child report hook: silent outside a terminal" "" "$(env -u HC_TERMINAL_ID -u REX_BLOCK sh -c 'printf "{\"transcript_path\":\"%s\"}" "$1" | sh "$2"' _ "$tmp/turn.jsonl" "$root/task/hooks/child-report-stop.sh")"
 FAKE_PARENT=""
 check "child report hook: silent without a parent" "" "$(stop_hook "")"
 unset FAKE_PARENT
@@ -775,7 +775,7 @@ check "rex end-child: closes its children first, then the pane" "block:gk block:
 check "rex end-child: forgets the grandchild too" no "$([[ -e "$tmp/rexstate/herdr-task/children/block_gk.json" ]] && echo yes || echo no)"
 check "rex end-child: forgets the child" "[]" "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json)"
 check "child-turn hook: records the turn in Rex" 0 \
-    "$(printf '{}' | env -u HC_TERMINAL_ID REX_BLOCK=block:x HOME="$tmp/nohome" sh "$root/ai/claude/hooks/child-turn.sh"; echo $?)"
+    "$(printf '{}' | env -u HC_TERMINAL_ID REX_BLOCK=block:x HOME="$tmp/nohome" sh "$root/task/hooks/child-turn.sh"; echo $?)"
 
 # --- tidy_caches: old PR answers and leftovers go, fresh ones stay ---
 mkdir -p "$pr_cache_dir" "$review_state_dir"

@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash '/Users/tolsee/.claude/hooks/herdr-task-pane.sh'",
+            "command": "bash \"$HOME/.claude/hooks/herdr-task-pane.sh\"",
             "timeout": 10
           }
         ]

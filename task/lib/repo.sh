@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Repositories and branches: PR lookups, origin, env files, the agent starter, base branches.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # Gitignored env files the worktree needs that git does not carry over.
 # pr_resolve: after parse_ticket on a PR link, sets branch to the PR's head (pr-<n> for a fork's,

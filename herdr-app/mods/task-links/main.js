@@ -5,7 +5,7 @@
 // changes view as a popup: it reads the focused pane's folder live, and a popup leaves focus
 // on the source terminal where a split would take it (and fall back to the space folder).
 //
-// The rows come from `herdr-task links` (bin/herdr-task), the same command behind the TUI's
+// The rows come from `herdr-task links` (task/bin/herdr-task), the same command behind the TUI's
 // prefix+o and the status bar, so every UI shows the same links and shares one PR cache on disk.
 // Opens on what git knows and the cached PR (tens of ms), then fills in gh's answer (~1 s).
 //

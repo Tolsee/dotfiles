@@ -59,27 +59,27 @@ default branch and refreshes in the background.
 
 - **Rules** are shared by every agent in `ai/agents/AGENTS.md`: one pane, one branch, one PR;
   sub-tickets run as child sessions in their parent's space (see its Host section).
-- **Stop hook** (`ai/claude/hooks/pr-watch-stop.sh`): a Claude session that opened a PR that is
+- **Stop hook** (`task/hooks/pr-watch-stop.sh`): a Claude session that opened a PR that is
   still open, with nothing watching it, is blocked once and told to babysit it. It reads the PR
   cache, so it costs no model call and no `gh` call.
 - **Child reports**: a child session ends each turn with `herdr-task report <phase> "<result>"`
-  (Stop hook `ai/claude/hooks/child-report-stop.sh` asks once when it did not). The phase is an
+  (Stop hook `task/hooks/child-report-stop.sh` asks once when it did not). The phase is an
   hc label on its terminal (`herdr.phase`, shown on the sidebar's child row); the result is a
   file per terminal under `~/.local/state/herdr-task/reports`. The parent reads them with
   `herdr-task children` and `herdr-task result <name>` instead of scraping the child's screen.
 - **Child cleanup**: a parent agent ends its own child sessions, by judgement.
   `herdr-task children` marks the ones that look finished (PR merged at its tip and the checkout
   clean, or a same-checkout helper idle over `HERDR_TASK_CHILD_IDLE` minutes, default 20); the
-  Stop hook `ai/claude/hooks/children-stop.sh` blocks the parent once per such set, and the app
+  Stop hook `task/hooks/children-stop.sh` blocks the parent once per such set, and the app
   sidebar's timer (`herdr-task children --notify`) sends an idle parent one note per merged
   child. `herdr-task end-child <name>` ends it and prune-worktrees its checkout.
 - **Children in Rex**: the same commands work in Rex. `herdr-task child <name> -- claude "..."`
   opens the child as a pane right of its parent and records the parent link, name and phase in
   `~/.local/state/herdr-task/children` (Rex has no parent link, phase label or agent status of
-  its own). The UserPromptSubmit hook `ai/claude/hooks/child-turn.sh` marks a turn begun, so the
+  its own). The UserPromptSubmit hook `task/hooks/child-turn.sh` marks a turn begun, so the
   child counts as working until it reports, and `report` prompts the parent on `ready`,
   `needs-you` or `done`, since Rex does not wake a parent when its child stops.
-  `lib/task/children.sh` reaches either app through its `be_*` functions.
+  `task/lib/children.sh` reaches either app through its `be_*` functions.
 - **Delegation** goes to the cheapest model that fits (`ai/claude/CLAUDE.md`, Model routing).
 
 ## Checks

@@ -167,6 +167,6 @@ Ranked by value for running several agents at once. All keys are from the [confi
    height = "80%"
    ```
 
-6. **Sessionizer hardening** (`bin/herdr-sessionizer`). It matches existing workspaces by `label == basename`, so `~/dev/work/x` and `~/dev/hobby/x` collide, and renaming a workspace breaks the match. `herdr workspace list` exposes no cwd (verified), but `pane list`/`agent list` do. Matching on a root pane's cwd, or labelling with the parent directory on collision, fixes it. Low priority until a collision actually happens.
+6. **Sessionizer hardening** (`task/bin/herdr-sessionizer`). It matches existing workspaces by `label == basename`, so `~/dev/work/x` and `~/dev/hobby/x` collide, and renaming a workspace breaks the match. `herdr workspace list` exposes no cwd (verified), but `pane list`/`agent list` do. Matching on a root pane's cwd, or labelling with the parent directory on collision, fixes it. Low priority until a collision actually happens.
 
 Skip for now: `experimental.pane_history` (persists pane contents to disk; the docs flag the security trade-off, see [Session state](https://herdr.dev/docs/session-state/)) and `ui.toast` changes (the current silent system banners are the recommended setup from the Pi assessment).

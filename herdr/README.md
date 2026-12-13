@@ -8,9 +8,7 @@ Background agents use silent macOS banners with a two-second delay. macOS must
 allow notifications for terminal-notifier. Click a banner to return to the detected
 hosting terminal. Herdr owns notifications; keep additional agent sound hooks off.
 
-`bin/herdr-task` is the entry point (usage, dispatch); its commands live in `lib/task/`, one
-file per area (`common`, `ticket`, `repo`, `start`, `prune`, `children`, `links`, `tui`, `app`,
-`streams`), sourced in that order. `rex-task` reuses them by calling `herdr-task`.
+`herdr-task` and the rest of the task workflow live in [`task/`](../task/README.md).
 
 ## Task loop
 
@@ -146,7 +144,7 @@ Marketplace plugins, installed (pinned) by the installer:
 | [mrolafsson/herdr-recap](https://github.com/mrolafsson/herdr-recap) `v0.12.11` | `prefix+i` recap popup. A recap is written once an agent has sat done or blocked, unlooked at, for 3 minutes: one short request on that agent's own Claude/Codex conversation, so it costs tokens (a few cents). Its app mod is installed at the same ref |
 
 Plugin output: `herdr plugin log list --plugin <id>`. Tests for `herdr-task` and
-`herdr-status` (fake herdr, no server): `bash herdr/tests/herdr-task.test.sh`.
+`herdr-status` (fake herdr, no server): `bash task/tests/herdr-task.test.sh`.
 
 ## Herdr app (GUI)
 

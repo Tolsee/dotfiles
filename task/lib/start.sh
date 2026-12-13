@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Starting a task: start, tag and the interactive picker, in the TUI and the app.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # In the Herdr desktop app (herdr-core), not a TUI pane: there is no herdr server to make a
 # workspace in, and nothing to attach.

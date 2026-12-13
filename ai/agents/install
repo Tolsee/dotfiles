@@ -63,10 +63,10 @@ if selected claude-code; then
 
   # Hook scripts the merged settings run from ~/.claude/hooks.
   mkdir -p ~/.claude/hooks
-  for f in "$DOTFILES"/ai/claude/hooks/*.sh; do
+  for f in "$DOTFILES"/task/hooks/*.sh; do
     ln -sf "$f" ~/.claude/hooks/"$(basename "$f")"
   done
-  echo "linked ~/.claude/hooks/*.sh -> $DOTFILES/ai/claude/hooks/"
+  echo "linked ~/.claude/hooks/*.sh -> $DOTFILES/task/hooks/"
 
   # Claude Code — global subagent definitions (model-tiered by task complexity)
   ln -sfn "$DOTFILES/ai/claude/agents" ~/.claude/agents

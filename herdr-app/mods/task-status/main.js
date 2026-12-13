@@ -1,10 +1,10 @@
 // The Tasks layout's status, right of the tab row like the TUI's tab_bar_right
-// (bin/herdr-status): agents waiting for you, then the focused space's Linear
+// (task/bin/herdr-status): agents waiting for you, then the focused space's Linear
 // ticket (saved on its branch by herdr-task), its PR with review and CI, and the
 // time. Ticket, PR and CI are links. It also takes the Ctrl+B keys that need a
 // mod: new/remove worktree and last pane (keys.json, "layout:tasks").
 //
-// The ticket, PR and CI come from `herdr-task links` (bin/herdr-task), as for prefix+o in the
+// The ticket, PR and CI come from `herdr-task links` (task/bin/herdr-task), as for prefix+o in the
 // app and the TUI: the cached PR at once when the focus moves, gh at most every 20 s, one cache.
 
 import { View, div, svg } from "gpui-kit";

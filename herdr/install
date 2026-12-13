@@ -36,9 +36,8 @@ elif [[ -e "$config_file" ]]; then
 fi
 
 ln -s "$config_source" "$config_file"
-ln -nsf "$dotfiles_root/bin/herdr-sessionizer" "$HOME/bin/herdr-sessionizer"
-ln -nsf "$dotfiles_root/bin/herdr-task" "$HOME/bin/herdr-task"
-ln -nsf "$dotfiles_root/bin/herdr-status" "$HOME/bin/herdr-status"
+# herdr-task, herdr-status and herdr-sessionizer, which the config's keys and status bar run.
+"$dotfiles_root/task/install"
 # Vim-mode fzf defaults for the popups' pickers (also linked by ./setup for the shell).
 mkdir -p "$HOME/.config/fzf"
 ln -nsf "$dotfiles_root/fzf/fzfrc" "$HOME/.config/fzf/fzfrc"

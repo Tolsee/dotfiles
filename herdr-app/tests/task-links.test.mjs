@@ -1,5 +1,5 @@
 // The task-links mod (prefix+o) against stand-ins for the app's modules. Its rows come from the
-// real `herdr-task links` (bin/herdr-task, shared with the TUI): the stand-in exec runs it on a
+// real `herdr-task links` (task/bin/herdr-task, shared with the TUI): the stand-in exec runs it on a
 // scratch repo, with gh faked. Also its keys and scrolling.
 // Run: node --test herdr-app/tests/task-links.test.mjs
 import { test } from "node:test";
@@ -43,12 +43,12 @@ const PR = {
   statusCheckRollup: [{ name: "lint", conclusion: "SUCCESS" }, { name: "unit", conclusion: "FAILURE", detailsUrl: "https://ci/unit" }],
 };
 
-// A scratch checkout and HOME with bin/herdr-task, and a gh that answers $GH_OUT and logs to $GH_LOG.
+// A scratch checkout and HOME with task/bin/herdr-task, and a gh that answers $GH_OUT and logs to $GH_LOG.
 const root = join(here, "../..");
 const home = join(dir, "home"), repo = join(dir, "repo"), fake = join(dir, "bin");
 mkdirSync(join(home, "bin"), { recursive: true });
 mkdirSync(fake, { recursive: true });
-symlinkSync(join(root, "bin/herdr-task"), join(home, "bin/herdr-task"));
+symlinkSync(join(root, "task/bin/herdr-task"), join(home, "bin/herdr-task"));
 writeFileSync(join(fake, "gh"), '#!/bin/sh\necho gh >> "$GH_LOG"\ncat "$GH_OUT"\n');
 chmodSync(join(fake, "gh"), 0o755);
 const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a]);

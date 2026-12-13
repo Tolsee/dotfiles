@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across lib/task files
+# shellcheck shell=bash disable=SC2034,SC2154 # globals are shared across task/lib files
 # herdr-task: Linear tickets: parsing links and ids, and the ticket saved on a branch.
-# Sourced by bin/herdr-task, in the order it lists; not run on its own.
+# Sourced by task/bin/herdr-task, in the order it lists; not run on its own.
 
 # Which repository a ticket's team (the ABC in ABC-123) was last started in.
 team_repo_file="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-task/team-repos"
