@@ -27,7 +27,9 @@ Prefix `ctrl+b`, the same letters as Herdr (`herdr/.config/herdr/config.toml`).
 
 ## Tasks
 
-The loop is shared with Herdr: see [`docs/workflow.md`](../docs/workflow.md). `task/bin/rex-task` shares `herdr-task`'s conventions: the ticket is saved on its branch
+The loop is shared with Herdr: see [`docs/workflow.md`](../docs/workflow.md). `task/bin/rex-task` keeps only what is Rex's own (sessions, prompts, popups, agent cycling) and
+runs `herdr-task` for the rest: `prepare` makes the worktree, and review, ship and prune run with
+`TASK_MUX=rex`, so `task/lib/mux.sh` drives Rex in place of Herdr. The ticket is saved on its branch
 (`git config branch.<b>.linear-*`) and worktrees go to `~/.herdr/worktrees`, so a task started
 in either tool opens in the other. Switching the app to a new session needs Settings > Server >
 Client Info > Remote Control; without it the session is created and `prefix+w` lists it.

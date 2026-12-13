@@ -161,12 +161,12 @@ rex.action{
 
 -- Picker rows for rex-task links: the ticket, PR, changed files, checks, failing checks, branch.
 local function link_item(label, url)
-  label = trim(label:gsub("^[\128-\255]+%s*", ""))   -- the Linear glyph only renders in the terminal font
+  label = trim(label:gsub("^[\128-\255]+%s*", ""))   -- the row glyphs only render in the terminal font
   local icon = "link"
   if url:find("linear%.app/") then icon = "tag"
-  elseif label:find("^PR ") then icon = "branch"
+  elseif label:find("^#%d") then icon = "branch"
   elseif label == "changed files" then icon = "document"
-  elseif label == "checks" then icon = "gear"
+  elseif label:find("^checks") then icon = "gear"
   elseif label:find("^failing: ") then icon = "star"
   elseif label:find("^branch ") or label:find("^compare ") then icon = "branch"
   end

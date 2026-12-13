@@ -119,6 +119,8 @@
 # HERDR_TASK_PROJECT_ROOTS (colon separated, private shell config) lists directories to scan
 # for repositories in the interactive project picker. As plugin actions (dotfiles.task),
 # review, ship and open-file report through Herdr notifications instead of stderr.
+# TASK_MUX=rex (with REX_SESSION; task/bin/rex-task sets both) makes review, ship and prune drive
+# Rex instead of the Herdr TUI, with Rex blocks as panes (task/lib/mux.sh).
 
 set -euo pipefail
 
@@ -133,6 +135,8 @@ source "$task_lib/common.sh"
 source "$task_lib/ticket.sh"
 # shellcheck source=../lib/repo.sh
 source "$task_lib/repo.sh"
+# shellcheck source=../lib/mux.sh
+source "$task_lib/mux.sh"
 # shellcheck source=../lib/start.sh
 source "$task_lib/start.sh"
 # shellcheck source=../lib/prune.sh
@@ -141,6 +145,8 @@ source "$task_lib/prune.sh"
 source "$task_lib/children.sh"
 # shellcheck source=../lib/links.sh
 source "$task_lib/links.sh"
+# shellcheck source=../lib/review.sh
+source "$task_lib/review.sh"
 # shellcheck source=../lib/tui.sh
 source "$task_lib/tui.sh"
 # shellcheck source=../lib/app.sh

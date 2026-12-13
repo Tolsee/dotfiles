@@ -18,14 +18,7 @@ repo_of() {
 
 # json_projects [preferred...]: the preferred repositories, then every one under the roots.
 json_projects() {
-    local -a roots=()
-    {
-        printf '%s\n' "$@"
-        if [[ -n "$project_roots" ]]; then
-            IFS=: read -r -a roots <<<"$project_roots"
-            find "${roots[@]}" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null | sed 's#/\.git$##' | sort
-        fi
-    } | grep -v '^$' | awk '!seen[$0]++' | jq -R . | jq -sc .
+    { printf '%s\n' "$@"; root_repos; } | grep -v '^$' | awk '!seen[$0]++' | jq -R . | jq -sc .
 }
 
 # projects [--cwd DIR]: {"projects": [...]}, the focused repository first.
@@ -101,12 +94,8 @@ cmd_parse() {
 
 # default_owner: the GitHub owner most checkouts under the roots come from (the org).
 default_owner() {
-    local -a roots=()
     local dir
-    [[ -n "$project_roots" ]] || return 0
-    IFS=: read -r -a roots <<<"$project_roots"
-    # A missing root fails find; the other roots still count.
-    { find "${roots[@]}" -mindepth 2 -maxdepth 2 -name .git 2>/dev/null || true; } | sed 's#/\.git$##' \
+    root_repos \
         | while read -r dir; do printf '%s\n' "$(origin_slug "$dir")"; done \
         | awk -F/ 'NF == 2 { n[$1]++ } END { for (o in n) print n[o], o }' | sort -k1,1nr -k2 | awk 'NR == 1 { print $2 }'
 }
@@ -141,7 +130,8 @@ cmd_clone() {
 # prepare <ref> --project DIR [--kind K] [--title T] [--url URL] [--agent KIND]: the worktree for a ticket, branch or
 # task (the branch's own worktree if it has one), the ticket saved on its branch as start
 # does, env files copied. Prints {path, branch, label, existing, agent, prompt, ticket_id,
-# ticket_url}; the mod opens or focuses the space and starts the agent.
+# ticket_url}; the app's mod (or rex-task, with TASK_MUX=rex) opens or focuses the space or
+# session and starts the agent.
 # prepare --branch NAME ...: NAME is the branch as it is, never read as a ticket (a PR's head:
 # pr-5 or fix-123 are not Linear tickets).
 cmd_prepare() {
@@ -255,7 +245,9 @@ cmd_prepare() {
         if [[ -n "$ticket_id" && "$kind" != review ]]; then
             prompt+=' If the ticket has a parent issue, file this task under it: herdr-task stream set "<parent issue title>" --source ticket.'
         fi
-        if [[ -n "$ticket_id" && -z "$title" ]]; then
+        if [[ -n "$ticket_id" && -z "$title" && "$mux" == rex ]]; then
+            prompt+=" After reading it, name this Rex session after it: rex session rename \"\$REX_SESSION\" \"$ticket_id <ticket title>\"."
+        elif [[ -n "$ticket_id" && -z "$title" ]]; then
             # shellcheck disable=SC2016
             prompt+=' After reading it, name this Herdr space after it: herdr-app do space.rename --id "$(herdr-app ls | jq -r --arg t "$HC_TERMINAL_ID" '\''.spaces[] | select(any(.tabs[].terminals[]; .terminal == $t)) | .id'\'')" --name "'"$ticket_id"' <ticket title>".'
         fi
