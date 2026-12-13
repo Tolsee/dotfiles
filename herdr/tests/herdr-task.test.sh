@@ -762,9 +762,17 @@ check "rex report: build does not wake the parent" 1 "$(grep -c '^send' "$tmp/re
 check "rex children: phase and result" "helper|build|Still going." \
     "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json | jq -r '.[0] | "\(.name)|\(.phase)|\(.result)"')"
 check "rex result: by name" "Still going." "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" result helper)"
+"${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" report "done" "Finished."
+"${rex_env[@]}" REX_BLOCK=block:kid1 bash "$task" turn
+check "rex children: a prompt right after a report is working" "keep: working" \
+    "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json | jq -r '.[0].verdict')"
+printf '{"backend":"rex","id":"block:gk","parent":"block:kid1","name":"grandkid"}' > "$tmp/rexstate/herdr-task/children/block_gk.json"
+: > "$tmp/rex.log"
 check "rex end-child: not another pane's child" 1 "$("${rex_env[@]}" REX_BLOCK=block:other bash "$task" end-child block:kid1 >/dev/null 2>&1; echo $?)"
 "${rex_env[@]}" REX_BLOCK=block:me bash "$task" end-child helper 2>/dev/null
-check "rex end-child: closes the pane" 1 "$(grep -c '^block close -s block:kid1 block:kid1$' "$tmp/rex.log")"
+check "rex end-child: closes its children first, then the pane" "block:gk block:kid1 " \
+    "$(sed -n 's/^block close -s \([^ ]*\) .*/\1/p' "$tmp/rex.log" | tr '\n' ' ')"
+check "rex end-child: forgets the grandchild too" no "$([[ -e "$tmp/rexstate/herdr-task/children/block_gk.json" ]] && echo yes || echo no)"
 check "rex end-child: forgets the child" "[]" "$("${rex_env[@]}" REX_BLOCK=block:me bash "$task" children --json)"
 check "child-turn hook: records the turn in Rex" 0 \
     "$(printf '{}' | env -u HC_TERMINAL_ID REX_BLOCK=block:x HOME="$tmp/nohome" sh "$root/ai/claude/hooks/child-turn.sh"; echo $?)"

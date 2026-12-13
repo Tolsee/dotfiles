@@ -10,9 +10,10 @@
 child_idle_min="${HERDR_TASK_CHILD_IDLE:-20}"
 child_notes_dir="${XDG_CACHE_HOME:-$HOME/.cache}/herdr-task/child-notes"
 child_reports_dir="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-task/reports"
-# One JSON file per child: {parent, name, cwd, phase, phase_ms, turn_ms}. Rex has no parent
-# link, phase label or agent status of its own, so for Rex children this file is the record;
-# hc children get phase and phase_ms here too (the hc label stays, for the app sidebar).
+# One JSON file per child: {backend, id, parent, name, cwd, phase, phase_ms, turn_ms, seq}.
+# Rex has no parent link, phase label or agent status of its own, so for Rex children this
+# file is the record; hc children get phase and phase_ms here too (the hc label stays, for
+# the app sidebar).
 child_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-task/children"
 empty_json="{}"
 
@@ -60,6 +61,8 @@ now_ms() { printf '%s' "$(( $(date +%s) * 1000 ))"; }
 
 # rex_get <block>: the block as hc-shaped JSON; fails when the block is gone. Status comes
 # from the child's own turns: working after a prompt it has not yet reported on, else done.
+# Turns and reports are ordered by a counter in the state file (seq), not by the clock, whose
+# one-second steps cannot order a prompt that follows a report within the same second.
 rex_get() {
     local id=$1 proc st
     proc=$("$rex_bin" block call -s "$id" -b "$id" process 2>/dev/null) || return 1
@@ -69,10 +72,10 @@ rex_get() {
         ($p.foreground // $p.child // {}) as $fg
         | ([$fg.name, $fg.argv0, $fg.invoked_path, $fg.path] | map((. // "") | split("/") | last)
             | map(select(. == "claude" or . == "codex")) | first) as $agent
-        | (.phase_ms // 0) as $pm | (.turn_ms // 0) as $tm
+        | (.phase_ms // 0) as $pm
         | {address: $id, name: (.name // $id), parent: (.parent // null), cwd: (.cwd // $fg.cwd // ""),
            foreground: {cwd: ($fg.cwd // .cwd // "")}, state: "live", agent: $agent,
-           status: (if $tm > $pm then "working" else "done" end), status_ms: $pm,
+           status: (if (.turn_seq // 0) > (.phase_seq // 0) then "working" else "done" end), status_ms: $pm,
            labels: {"herdr.phase": (.phase // ""), "herdr.phase_ms": ($pm | tostring)}}' <<<"${st:-$empty_json}"
 }
 
@@ -243,7 +246,7 @@ cmd_turn() {
     [[ "$(be_kind)" == rex ]] || return 0
     me=$(be_self)
     [[ -n "$(child_state "$me" | jq -r '.parent // empty' 2>/dev/null)" ]] || return 0
-    child_state_set "$me" --argjson t "$(now_ms)" '.turn_ms = $t'
+    child_state_set "$me" --argjson t "$(now_ms)" '.seq = ((.seq // 0) + 1) | .turn_seq = .seq | .turn_ms = $t'
 }
 
 # report <phase> [result | -]: a child session records where it is and, with a result, what
@@ -274,7 +277,7 @@ cmd_report() {
         printf '%s\n' "$text" > "$f.$$" && mv -f "$f.$$" "$f"
     fi
     now=$(now_ms)
-    child_state_set "$me" --arg p "$phase" --argjson t "$now" '.phase = $p | .phase_ms = $t'
+    child_state_set "$me" --arg p "$phase" --argjson t "$now" '.seq = ((.seq // 0) + 1) | .phase_seq = .seq | .phase = $p | .phase_ms = $t'
     case "$kind" in
         hc) hc label "$me" "herdr.phase=$phase" "herdr.phase_ms=$now" >/dev/null || die "hc label failed" ;;
         rex)
@@ -348,6 +351,18 @@ cmd_children() {
     fi
 }
 
+# rex_close_tree <block> [state]: close a Rex child and, first, the children it started (Rex
+# panes have no parent of their own to take them down), forgetting each one.
+rex_close_tree() {
+    local id=$1 state=${2:-live} kid
+    for kid in $(be_children rex "$id"); do
+        rex_close_tree "$kid" "$(rex_get "$kid" >/dev/null && echo live || echo gone)"
+        rm -f "$child_state_dir/$(child_key "$kid").json"
+    done
+    [[ "$state" == live ]] || return 0
+    "$rex_bin" block close -s "$id" "$id" >/dev/null 2>&1 || die "rex block close $id failed"
+}
+
 # end-child <T>: end a child session (and the sessions it started), remove its finished
 # terminal, and when it worked in a checkout of its own, apply prune-worktree's rules to it
 # (kept unless clearly merged and clean). From inside a terminal, only your own children.
@@ -381,10 +396,7 @@ cmd_end_child() {
                 done
             fi
             hc rm "$addr" >/dev/null 2>&1 || note "$addr: hc rm failed, the finished terminal stays in hc ls --all" ;;
-        rex)
-            if [[ "$(jq -r .state <<<"$info")" == live ]]; then
-                "$rex_bin" block close -s "$addr" "$addr" >/dev/null 2>&1 || die "rex block close $addr failed"
-            fi ;;
+        rex) rex_close_tree "$addr" "$(jq -r .state <<<"$info")" ;;
     esac
     rm -f "$child_state_dir/$(child_key "$addr").json"
     note "ended $name ($addr)"
