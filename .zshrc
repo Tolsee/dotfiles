@@ -16,6 +16,8 @@ alias cat=bat
 alias clauded="claude --dangerously-skip-permissions"
 alias claudea="claude --enable-auto-mode"
 alias claudet="CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude --enable-auto-mode"
+# Gemini via LiteLLM rejects Claude Code's explicit cache_control; disable prompt caching for this session only
+alias claude-gemini='DISABLE_PROMPT_CACHING=1 claude --model gemini/gemini-neon'
 
 export RUBY_CONFIGURE_OPTS="--with-openssl-dir=$(brew --prefix openssl@3)"
 export PATH="$HOME/.rbenv/shims:$PATH"
