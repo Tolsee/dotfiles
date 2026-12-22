@@ -117,7 +117,10 @@ if ! PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" pyth
     fi
 fi
 if [[ "$(uname -s)" == Darwin ]]; then
+    # Herdr 0.9.5 keeps a GitHub plugin in github-installations/<id>-<hash>/<n>/checkout; older
+    # versions kept it in github/<id>-<hash>.
     for font in "$HOME"/.config/herdr/plugins/github/testy-cool.herdr-sidebar-*/dist/HerdrSidebarLogos-Regular.ttf \
+                "$HOME"/.config/herdr/plugins/github-installations/testy-cool.herdr-sidebar-*/*/checkout/dist/HerdrSidebarLogos-Regular.ttf \
                 "$dotfiles_root/herdr/fonts/HerdrTaskIcons-Regular.ttf"; do
         [[ -f "$font" ]] && cp -f "$font" "$HOME/Library/Fonts/"
     done
